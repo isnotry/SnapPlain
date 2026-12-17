@@ -1,0 +1,144 @@
+import AppKit
+
+@MainActor
+final class CaptureController {
+    private var overlay: SelectionOverlay?
+    private var isBusy = false
+
+    // MARK: - 截图
+
+    func startCapture() {
+        guard !isBusy else { return }
+        guard Permissions.ensureScreenRecording() else { return }
+
+        isBusy = true
+        Task { @MainActor in
+            do {
+                let shots = try await ScreenCapturer.captureAllScreens()
+                self.presentOverlay(with: shots)
+            } catch {
+                self.isBusy = false
+                Alerts.show(title: "截图失败", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func presentOverlay(with shots: [ScreenShot]) {
+        NSApp.activate(ignoringOtherApps: true)
+        let overlay = SelectionOverlay(
+            shots: shots,
+            onSelect: { [weak self] shot, rect in
+                self?.overlay = nil
+                self?.isBusy = false
+                self?.finish(shot: shot, rect: rect)
+            },
+            onCancel: { [weak self] in
+                self?.overlay = nil
+                self?.isBusy = false
+            }
+        )
+        self.overlay = overlay
+    }
+
+    private func finish(shot: ScreenShot, rect: CGRect) {
+        guard let cropped = Self.crop(shot: shot, rect: rect) else {
+            Toast.show("选区太小，已取消")
+            return
+        }
+
+        ClipboardWriter.copyImage(cropped)
+
+        var saved = false
+        if Preferences.shared.autoSaveScreenshots {
+            do {
+                _ = try ImageFileSaver.save(cropped)
+                saved = true
+            } catch {
+                Toast.show("已复制，但存盘失败")
+                return
+            }
+        }
+
+        let screenFrame = shot.screen.frame
+        let globalRect = CGRect(
+            x: screenFrame.minX + rect.minX,
+            y: screenFrame.maxY - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+        let sizeText = "\(cropped.width) × \(cropped.height)"
+        Toast.show(saved ? "已复制并保存 \(sizeText)" : "已复制 \(sizeText)", near: globalRect)
+    }
+
+    /// 选区是视图坐标（左上原点、点），换成 CGImage 像素坐标裁剪。
+    static func crop(shot: ScreenShot, rect: CGRect) -> CGImage? {
+        let scale = shot.pixelScale
+        let bounds = CGRect(x: 0, y: 0, width: shot.image.width, height: shot.image.height)
+        var pixelRect = CGRect(
+            x: rect.minX * scale,
+            y: rect.minY * scale,
+            width: rect.width * scale,
+            height: rect.height * scale
+        ).integral
+        pixelRect = pixelRect.intersection(bounds)
+        guard !pixelRect.isNull, pixelRect.width >= 1, pixelRect.height >= 1 else { return nil }
+        return shot.image.cropping(to: pixelRect)
+    }
+
+    // MARK: - 清除文字格式
+
+    func cleanClipboardWithFeedback() {
+        guard let result = ClipboardCleaner.clean() else {
+            Toast.show("剪贴板里没有文字")
+            return
+        }
+        Toast.show("已清除文字格式 · \(result.cleanedLength) 字")
+    }
+}
+
+// MARK: - 剪贴板图片写入
+
+enum ClipboardWriter {
+    static func copyImage(_ image: CGImage) {
+        let rep = NSBitmapImageRep(cgImage: image)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        if let png = rep.representation(using: .png, properties: [:]) {
+            pb.setData(png, forType: .png)
+        }
+        if let tiff = rep.representation(using: .tiff, properties: [:]) {
+            pb.setData(tiff, forType: .tiff)
+        }
+    }
+}
+
+// MARK: - 存盘
+
+enum ImageFileSaver {
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd-HHmmss"
+        return f
+    }()
+
+    @discardableResult
+    static func save(_ image: CGImage, to directory: URL = Preferences.shared.saveDirectoryURL) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let base = "Snap-\(formatter.string(from: Date()))"
+        var url = directory.appendingPathComponent(base + ".png")
+        var index = 1
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = directory.appendingPathComponent("\(base)-\(index).png")
+            index += 1
+        }
+
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard let data = rep.representation(using: .png, properties: [:]) else {
+            throw NSError(domain: "SnapPlain", code: 1, userInfo: [NSLocalizedDescriptionKey: "PNG 编码失败"])
+        }
+        try data.write(to: url)
+        return url
+    }
+}

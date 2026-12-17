@@ -1,0 +1,82 @@
+# SnapPlain · Screenshot & Plain Text Utility
+
+[简体中文](README.md) | **English**
+
+![macOS 14+](https://img.shields.io/badge/platform-macOS%2014%2B-lightgrey)
+![Swift](https://img.shields.io/badge/Swift-6-orange)
+![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+![No network](https://img.shields.io/badge/network-none-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+
+> Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧V` to strip rich-text formatting from the clipboard. A tiny menu-bar utility, just over 2 MB.
+
+![SnapPlain icon](docs/icon.png)
+
+---
+
+## What it is
+
+SnapPlain is a lightweight macOS menu-bar utility that does two everyday things:
+
+1. **Region screenshot** — hit the global hotkey, the screen freezes, drag a rectangle, release, and the pixels land in your clipboard (optionally saved to disk too).
+2. **Plain-text clipboard** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines in one keystroke.
+
+Built with pure native Swift (ScreenCaptureKit + AppKit + Carbon hot keys). **Zero third-party dependencies**, no Electron, no WebView, no network, no account, no telemetry.
+
+## Features
+
+- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧V` to clean the clipboard, from any app
+- **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
+- **Release to copy** — PNG + TIFF go straight to the clipboard; `Esc` cancels cleanly
+- **Text sanitizing** — unify line endings, strip zero-width chars, normalize non-breaking spaces, trim lines, collapse repeated blank lines
+- **Optional auto-save** — toggle in the menu; saves to `~/Pictures/SnapPlain/Snap-YYYY-MM-DD-HHmmss.png`
+- **Launch at login** — via `SMAppService`
+- **Lightweight** — ~2.3 MB app, tens of MB idle memory, event-driven (no polling)
+
+## Hotkeys
+
+| Keys | Action |
+|---|---|
+| `⌥⇧S` (global) | Drag-select a region → release to copy to clipboard |
+| `Esc` | Cancel the current capture |
+| `⌥⇧V` (global) | Strip rich-text formatting from clipboard text (then paste with `⌘V`) |
+
+## Installation
+
+Download `SnapPlain-x.y.z.zip` from [Releases](https://github.com/isnotry/SnapPlain/releases), unzip and drag `SnapPlain.app` into Applications.
+
+The app is not signed with an Apple Developer ID — on first launch, right-click the app → Open (or allow it in System Settings → Privacy & Security).
+
+On the first capture macOS asks for **Screen Recording** permission: enable SnapPlain under System Settings → Privacy & Security → Screen Recording. If capturing still fails after granting, quit and reopen the app.
+
+### Build from source
+
+Requires macOS 14+ and Xcode Command Line Tools (Swift 6):
+
+```bash
+swift build                       # compile
+swift run SnapPlainCoreTests      # run text sanitizer self-checks
+./scripts/build-app.sh            # build dist/SnapPlain.app and zip
+open dist/SnapPlain.app           # launch (viewfinder icon appears in menu bar)
+```
+
+## Permissions & Privacy
+
+| Permission | Why | Without it |
+|---|---|---|
+| Screen Recording | Taking screenshots | Capture unavailable; an alert guides you to Settings |
+| Launch at login (optional) | Start on login | Everything else still works |
+
+No network, no uploads, no data collection. Preferences live in local `UserDefaults`; screenshots go only to the folder you choose.
+
+> ⚠️ When building locally, each ad-hoc re-sign changes the code fingerprint and macOS may revoke the previously granted Screen Recording permission — just re-check it in System Settings.
+
+## Roadmap
+
+- [x] v0.1 Region capture → clipboard, `⌥⇧V` plain-text clipboard, multi-display, permission guide, auto-save, launch at login
+- [ ] v0.2 Post-capture preview bar with annotations (rect / arrow / mosaic / undo), window & full-screen capture, hotkey customization
+- [ ] v0.3 Paste-as-plain-text (simulate ⌘C → clean → ⌘V, needs Accessibility), bilingual UI
+
+## License
+
+[MIT](LICENSE) © 2026 isnotry
