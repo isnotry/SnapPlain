@@ -76,13 +76,26 @@ final class SelectionView: NSView {
 
     // MARK: - 绘制
 
+    /// 在翻转视图（左上原点）里把 CGImage 正着画出来：
+    /// CGContext.draw 默认按 y 向上绘制，翻转视图里直接画会上下颠倒，这里先把 CTM 翻回来。
+    private func drawFrozenScreen(clipTo clipRect: CGRect? = nil) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.saveGState()
+        if let clipRect {
+            ctx.clip(to: clipRect)
+        }
+        ctx.translateBy(x: 0, y: bounds.height)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(shot.image, in: CGRect(origin: .zero, size: bounds.size))
+        ctx.restoreGState()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let boundsRect = bounds
-        let image = NSImage(cgImage: shot.image, size: boundsRect.size)
 
         // 冻结画面
-        image.draw(in: boundsRect, from: .zero, operation: .copy, fraction: 1.0)
+        drawFrozenScreen()
 
         // 整屏压暗
         ctx.setFillColor(NSColor.black.withAlphaComponent(0.38).cgColor)
@@ -91,10 +104,7 @@ final class SelectionView: NSView {
         guard let sel = selection, sel.width >= 1, sel.height >= 1 else { return }
 
         // 选区提亮
-        ctx.saveGState()
-        ctx.clip(to: sel)
-        image.draw(in: boundsRect, from: .zero, operation: .copy, fraction: 1.0)
-        ctx.restoreGState()
+        drawFrozenScreen(clipTo: sel)
 
         // 选区边框
         NSColor.systemBlue.setStroke()

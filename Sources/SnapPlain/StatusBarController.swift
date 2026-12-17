@@ -94,7 +94,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func showAbout() {
         Alerts.show(
-            title: "SnapPlain 0.1.0",
+            title: "SnapPlain 0.1.1",
             message: "轻量截图 + 清除文字格式的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧V  把剪贴板的富文本清洗成纯文本\n\n开源 MIT · github.com/isnotry/SnapPlain"
         )
     }
