@@ -13,6 +13,7 @@ final class SelectionView: NSView {
 
     private var dragOrigin: CGPoint?
     private var selection: CGRect?
+    private var cursorTrackingArea: NSTrackingArea?
 
     init(shot: ScreenShot) {
         self.shot = shot
@@ -28,6 +29,40 @@ final class SelectionView: NSView {
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .crosshair)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.acceptsMouseMovedEvents = true
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let cursorTrackingArea {
+            removeTrackingArea(cursorTrackingArea)
+        }
+        // activeAlways：即使 App 还没抢到 key 窗口，鼠标移进来也立刻显示十字光标
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        cursorTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        NSCursor.crosshair.set()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        NSCursor.crosshair.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        NSCursor.arrow.set()
     }
 
     // MARK: - 鼠标
@@ -227,5 +262,6 @@ final class SelectionOverlay {
             window.close()
         }
         windows.removeAll()
+        NSCursor.arrow.set()
     }
 }

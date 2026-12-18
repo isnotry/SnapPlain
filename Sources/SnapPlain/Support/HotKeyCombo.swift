@@ -62,6 +62,56 @@ struct HotKeyCombo: Equatable {
         return m
     }
 
+    /// 给菜单项右侧显示用的按键字符（字母小写 + 修饰键掩码由 AppKit 自动显示成 ⌥⇧S 这样的形式）。
+    var menuKeyEquivalent: String? {
+        switch Int(keyCode) {
+        case kVK_Return: return "\r"
+        case kVK_Tab: return "\t"
+        case kVK_Space: return " "
+        case kVK_Delete: return "\u{8}"
+        case kVK_ForwardDelete: return "\u{7F}"
+        case kVK_Escape: return "\u{1B}"
+        case kVK_LeftArrow: return Self.functionKeyString(NSLeftArrowFunctionKey)
+        case kVK_RightArrow: return Self.functionKeyString(NSRightArrowFunctionKey)
+        case kVK_DownArrow: return Self.functionKeyString(NSDownArrowFunctionKey)
+        case kVK_UpArrow: return Self.functionKeyString(NSUpArrowFunctionKey)
+        case kVK_Home: return Self.functionKeyString(NSHomeFunctionKey)
+        case kVK_End: return Self.functionKeyString(NSEndFunctionKey)
+        case kVK_PageUp: return Self.functionKeyString(NSPageUpFunctionKey)
+        case kVK_PageDown: return Self.functionKeyString(NSPageDownFunctionKey)
+        case kVK_F1: return Self.functionKeyString(NSF1FunctionKey)
+        case kVK_F2: return Self.functionKeyString(NSF2FunctionKey)
+        case kVK_F3: return Self.functionKeyString(NSF3FunctionKey)
+        case kVK_F4: return Self.functionKeyString(NSF4FunctionKey)
+        case kVK_F5: return Self.functionKeyString(NSF5FunctionKey)
+        case kVK_F6: return Self.functionKeyString(NSF6FunctionKey)
+        case kVK_F7: return Self.functionKeyString(NSF7FunctionKey)
+        case kVK_F8: return Self.functionKeyString(NSF8FunctionKey)
+        case kVK_F9: return Self.functionKeyString(NSF9FunctionKey)
+        case kVK_F10: return Self.functionKeyString(NSF10FunctionKey)
+        case kVK_F11: return Self.functionKeyString(NSF11FunctionKey)
+        case kVK_F12: return Self.functionKeyString(NSF12FunctionKey)
+        default: break
+        }
+        guard let translated = KeyName.baseCharacter(for: keyCode), translated.count == 1 else {
+            return nil
+        }
+        return translated.lowercased()
+    }
+
+    var menuModifierMask: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if modifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        if modifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        if modifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        return flags
+    }
+
+    private static func functionKeyString(_ code: Int) -> String? {
+        UnicodeScalar(UInt16(code)).map { String(Character($0)) }
+    }
+
     static func modifierSymbols(from flags: NSEvent.ModifierFlags) -> String {
         let f = flags.intersection(.deviceIndependentFlagsMask)
         var s = ""
@@ -107,10 +157,14 @@ enum KeyName {
         if let name = special[Int(keyCode)] {
             return name
         }
-        if let translated = translate(keyCode: UInt16(keyCode)) {
-            return translated
+        if let translated = baseCharacter(for: keyCode) {
+            return translated.uppercased()
         }
         return "Key \(keyCode)"
+    }
+
+    static func baseCharacter(for keyCode: UInt32) -> String? {
+        translate(keyCode: UInt16(keyCode))
     }
 
     /// 用当前键盘布局把键码翻译成字符（比如 S → S，1 → 1，/ → /）。

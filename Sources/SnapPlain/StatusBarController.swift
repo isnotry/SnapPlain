@@ -107,16 +107,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        let shot = Preferences.shared.combo(for: .screenshot).displayString
-        let ocr = Preferences.shared.combo(for: .ocr).displayString
-        let paste = Preferences.shared.combo(for: .plainPaste).displayString
-
-        menu.addItem(makeItem(L10n.t("截图（\(shot)）", "Screenshot (\(shot))"), #selector(takeScreenshot)))
-        menu.addItem(makeItem(L10n.t("文字识别（\(ocr)）", "Text OCR (\(ocr))"), #selector(recognizeText)))
-        menu.addItem(makeItem(L10n.t("粘贴为纯文本（\(paste)）", "Paste as Plain Text (\(paste))"), #selector(pastePlainText)))
+        menu.addItem(makeHotKeyItem(.screenshot, title: L10n.t("截图", "Screenshot"), action: #selector(takeScreenshot)))
+        menu.addItem(makeHotKeyItem(.ocr, title: L10n.t("文字识别", "Text OCR"), action: #selector(recognizeText)))
+        menu.addItem(makeHotKeyItem(.plainPaste, title: L10n.t("粘贴为纯文本", "Paste as Plain Text"), action: #selector(pastePlainText)))
         menu.addItem(.separator())
 
-        menu.addItem(makeItem(L10n.t("设置…", "Settings…"), #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(makeItem(L10n.t("设置…", "Settings…"), #selector(openSettings), keyEquivalent: ",", modifiers: [.command]))
         menu.addItem(.separator())
 
         let autoSave = makeItem(L10n.t("截图后自动存盘", "Auto-save screenshots"), #selector(toggleAutoSave))
@@ -132,23 +128,49 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(makeItem(L10n.t("关于 SnapPlain", "About SnapPlain"), #selector(showAbout)))
         menu.addItem(.separator())
-        menu.addItem(makeItem(L10n.t("退出 SnapPlain", "Quit SnapPlain"), #selector(quit), keyEquivalent: "q"))
+        menu.addItem(makeItem(L10n.t("退出 SnapPlain", "Quit SnapPlain"), #selector(quit), keyEquivalent: "q", modifiers: [.command]))
     }
 
-    private func makeItem(_ title: String, _ action: Selector, keyEquivalent: String = "") -> NSMenuItem {
+    private func makeItem(
+        _ title: String,
+        _ action: Selector,
+        keyEquivalent: String = "",
+        modifiers: NSEvent.ModifierFlags = []
+    ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+        if !keyEquivalent.isEmpty {
+            item.keyEquivalentModifierMask = modifiers
+        }
         item.target = self
         return item
+    }
+
+    /// 全局热键用菜单自带的右侧快捷键样式显示（和「设置」「退出」一致，右对齐显灰）。
+    private func makeHotKeyItem(_ action: HotKeyAction, title: String, action selector: Selector) -> NSMenuItem {
+        let combo = Preferences.shared.combo(for: action)
+        if let equivalent = combo.menuKeyEquivalent {
+            return makeItem(title, selector, keyEquivalent: equivalent, modifiers: combo.menuModifierMask)
+        }
+        return makeItem("\(title)（\(combo.displayString)）", selector)
     }
 
     // MARK: - 动作
 
     @objc private func takeScreenshot() {
-        capture.startCapture(mode: .screenshot)
+        scheduleCapture(.screenshot)
     }
 
     @objc private func recognizeText() {
-        capture.startCapture(mode: .ocr)
+        scheduleCapture(.ocr)
+    }
+
+    /// 菜单项的 action 是在菜单关闭动画尚未结束时触发的，立刻盖遮罩会被菜单跟踪循环挡住；
+    /// 稍等菜单彻底收起再进入截图/识别模式。
+    private func scheduleCapture(_ mode: CaptureMode) {
+        statusItem.menu?.cancelTracking()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.capture.startCapture(mode: mode)
+        }
     }
 
     @objc private func pastePlainText() {
