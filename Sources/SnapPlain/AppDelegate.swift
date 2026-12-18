@@ -15,12 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.capture.startCapture()
         }
 
-        // ⌥⇧V 清除剪贴板文字格式
+        // ⌥⇧V 洗成纯文本并直接粘贴
         let cleanOK = GlobalHotKeyCenter.shared.register(
             keyCode: UInt32(kVK_ANSI_V),
             modifiers: UInt32(optionKey | shiftKey)
-        ) { [weak self] in
-            self?.capture.cleanClipboardWithFeedback()
+        ) {
+            PlainPaste.perform()
         }
 
         statusBar = StatusBarController(capture: capture, hotKeysOK: shotOK && cleanOK)

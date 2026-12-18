@@ -84,16 +84,6 @@ final class CaptureController {
         guard !pixelRect.isNull, pixelRect.width >= 1, pixelRect.height >= 1 else { return nil }
         return shot.image.cropping(to: pixelRect)
     }
-
-    // MARK: - 清除文字格式
-
-    func cleanClipboardWithFeedback() {
-        guard let result = ClipboardCleaner.clean() else {
-            Toast.show("剪贴板里没有文字")
-            return
-        }
-        Toast.show("已清除文字格式 · \(result.cleanedLength) 字")
-    }
 }
 
 // MARK: - 剪贴板图片写入

@@ -8,7 +8,7 @@
 ![No network](https://img.shields.io/badge/network-none-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-> Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧V` to strip rich-text formatting from the clipboard. A tiny menu-bar utility, just over 2 MB.
+> Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧V` to strip rich-text formatting from the clipboard and paste it directly. A tiny menu-bar utility, just over 2 MB.
 
 ![SnapPlain icon](docs/icon.png)
 
@@ -19,15 +19,16 @@
 SnapPlain is a lightweight macOS menu-bar utility that does two everyday things:
 
 1. **Region screenshot** — hit the global hotkey, the screen freezes, drag a rectangle, release, and the pixels land in your clipboard (optionally saved to disk too).
-2. **Plain-text clipboard** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines in one keystroke.
+2. **Paste as plain text** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines, then pasted straight into the frontmost app — no extra `⌘V` needed.
 
 Built with pure native Swift (ScreenCaptureKit + AppKit + Carbon hot keys). **Zero third-party dependencies**, no Electron, no WebView, no network, no account, no telemetry.
 
 ## Features
 
-- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧V` to clean the clipboard, from any app
+- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧V` to paste as plain text, from any app
 - **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
 - **Release to copy** — PNG + TIFF go straight to the clipboard; `Esc` cancels cleanly
+- **One-key plain paste** — cleans the clipboard then simulates `⌘V` into the focused app (needs Accessibility permission)
 - **Text sanitizing** — unify line endings, strip zero-width chars, normalize non-breaking spaces, trim lines, collapse repeated blank lines
 - **Optional auto-save** — toggle in the menu; saves to `~/Pictures/SnapPlain/Snap-YYYY-MM-DD-HHmmss.png`
 - **Launch at login** — via `SMAppService`
@@ -39,7 +40,7 @@ Built with pure native Swift (ScreenCaptureKit + AppKit + Carbon hot keys). **Ze
 |---|---|
 | `⌥⇧S` (global) | Drag-select a region → release to copy to clipboard |
 | `Esc` | Cancel the current capture |
-| `⌥⇧V` (global) | Strip rich-text formatting from clipboard text (then paste with `⌘V`) |
+| `⌥⇧V` (global) | Strip rich-text formatting from clipboard text and paste it directly (copy with `⌘C` first) |
 
 ## Installation
 
@@ -65,6 +66,7 @@ open dist/SnapPlain.app           # launch (viewfinder icon appears in menu bar)
 | Permission | Why | Without it |
 |---|---|---|
 | Screen Recording | Taking screenshots | Capture unavailable; an alert guides you to Settings |
+| Accessibility | Simulating `⌘V` after cleaning for `⌥⇧V` | Auto-paste disabled; an alert guides you to Settings |
 | Launch at login (optional) | Start on login | Everything else still works |
 
 No network, no uploads, no data collection. Preferences live in local `UserDefaults`; screenshots go only to the folder you choose.
@@ -73,9 +75,10 @@ No network, no uploads, no data collection. Preferences live in local `UserDefau
 
 ## Roadmap
 
-- [x] v0.1 Region capture → clipboard, `⌥⇧V` plain-text clipboard, multi-display, permission guide, auto-save, launch at login
+- [x] v0.1 Region capture → clipboard, plain-text clipboard, multi-display, permission guide, auto-save, launch at login
+- [x] v0.2.0 `⌥⇧V` paste-as-plain-text (clean clipboard and simulate `⌘V`, needs Accessibility)
 - [ ] v0.2 Post-capture preview bar with annotations (rect / arrow / mosaic / undo), window & full-screen capture, hotkey customization
-- [ ] v0.3 Paste-as-plain-text (simulate ⌘C → clean → ⌘V, needs Accessibility), bilingual UI
+- [ ] v0.3 Bilingual UI
 
 ## License
 

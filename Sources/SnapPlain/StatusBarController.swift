@@ -14,7 +14,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         if let button = statusItem.button {
             button.image = Self.makeStatusIcon()
-            button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 清除文字格式"
+            button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 粘贴为纯文本"
         }
 
         let menu = NSMenu()
@@ -81,7 +81,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(makeItem("截图（⌥⇧S）", #selector(takeScreenshot)))
-        menu.addItem(makeItem("清除剪贴板文字格式（⌥⇧V）", #selector(cleanClipboard)))
+        menu.addItem(makeItem("粘贴为纯文本（⌥⇧V）", #selector(pastePlainText)))
         menu.addItem(.separator())
 
         let autoSave = makeItem("截图后自动存盘", #selector(toggleAutoSave))
@@ -112,8 +112,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         capture.startCapture()
     }
 
-    @objc private func cleanClipboard() {
-        capture.cleanClipboardWithFeedback()
+    @objc private func pastePlainText() {
+        PlainPaste.perform()
     }
 
     @objc private func toggleAutoSave() {
@@ -132,8 +132,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func showAbout() {
         Alerts.show(
-            title: "SnapPlain 0.1.3",
-            message: "轻量截图 + 清除文字格式的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧V  把剪贴板的富文本清洗成纯文本\n\n开源 MIT · github.com/isnotry/SnapPlain"
+            title: "SnapPlain 0.2.0",
+            message: "轻量截图 + 清除文字格式的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧V  把剪贴板富文本洗成纯文本并直接粘贴（需辅助功能权限）\n\n开源 MIT · github.com/isnotry/SnapPlain"
         )
     }
 
