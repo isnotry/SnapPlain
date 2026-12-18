@@ -10,7 +10,7 @@
 
 > 按 `⌥⇧S` 框选截图，松手即复制；按 `⌥⇧O` 框选识别图片里的文字；按 `⌥⇧V` 把剪贴板里的富文本剥成纯文本并直接粘贴到当前应用。一个菜单栏小工具，安装包 2 MB 出头。
 
-![SnapPlain 图标](docs/icon.png)
+![SnapPlain 图标](https://cdn.jsdelivr.net/gh/isnotry/SnapPlain@main/docs/icon.png)
 
 ---
 
@@ -109,21 +109,14 @@ Sources/
     ├── Capture/SelectionOverlay.swift  多屏遮罩 + 拖框选区 + 尺寸角标
     ├── Capture/CaptureController.swift 裁剪 / 写剪贴板 / 存盘 / 提示条
     ├── PlainText/ClipboardCleaner.swift 剪贴板富文本 → 纯文本
+    ├── Settings/                       设置窗口 + 热键录制
+    ├── OCR/TextRecognizer.swift        Vision 本地文字识别
     ├── Support/                        Carbon 热键、权限、偏好、开机启动、Toast
     └── ...
 Resources/Info.plist · AppIcon.icns
 scripts/build-app.sh
 Tests/SnapPlainCoreTests/               命令行自检（CLT 没有 XCTest）
 ```
-
-## 路线图
-
-- [x] v0.1 框选截图 → 剪贴板、清除文字格式、多屏、权限引导、自动存盘、开机启动
-- [x] v0.2.0 `⌥⇧V` 一键粘贴为纯文本（清洗剪贴板并自动模拟 `⌘V`，需辅助功能权限）
-- [x] v0.3.0 `⌥⇧O` 简易文字 OCR（Vision 本地识别中英文，结果复制到剪贴板）
-- [x] v0.4.0 设置窗口：热键自定义与重置、界面多语言（跟随系统 / 简体中文 / English）、截图保存文件夹设置
-- [ ] v0.2 截图后预览条与标注（矩形 / 箭头 / 马赛克 / 撤销）、窗口截图与全屏截图、热键自定义设置窗
-- [ ] v0.3 中英双语界面
 
 ## License
 

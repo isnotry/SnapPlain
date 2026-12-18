@@ -10,7 +10,7 @@
 
 > Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧O` to OCR text from any screen region. Press `⌥⇧V` to strip rich-text formatting from the clipboard and paste it directly. A tiny menu-bar utility, just over 2 MB.
 
-![SnapPlain icon](docs/icon.png)
+![SnapPlain icon](https://cdn.jsdelivr.net/gh/isnotry/SnapPlain@main/docs/icon.png)
 
 ---
 
@@ -45,6 +45,16 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 | `Esc` | Cancel the current capture |
 | `⌥⇧O` (global) | OCR a selected region → recognized text copied to clipboard (paste with `⌘V`) |
 | `⌥⇧V` (global) | Strip rich-text formatting from clipboard text and paste it directly (copy with `⌘C` first) |
+
+## Text sanitizing rules
+
+`⌥⇧V` does the following, leaves only plain text on the clipboard, then simulates `⌘V`:
+
+- Unify `\r\n` / `\r` into `\n`
+- Strip zero-width characters `U+200B / 200C / 200D / FEFF / 2060`
+- Normalize non-breaking spaces (`U+00A0` etc.) to regular spaces
+- Trim leading and trailing whitespace on each line
+- Collapse repeated blank lines into one, drop leading/trailing blank lines
 
 ## Settings
 
@@ -85,14 +95,26 @@ No network, no uploads, no data collection. Preferences live in local `UserDefau
 
 > ⚠️ When building locally, each ad-hoc re-sign changes the code fingerprint and macOS may revoke the previously granted Screen Recording permission — just re-check it in System Settings.
 
-## Roadmap
+## Project structure
 
-- [x] v0.1 Region capture → clipboard, plain-text clipboard, multi-display, permission guide, auto-save, launch at login
-- [x] v0.2.0 `⌥⇧V` paste-as-plain-text (clean clipboard and simulate `⌘V`, needs Accessibility)
-- [x] v0.3.0 `⌥⇧O` simple OCR (local Vision, Chinese + English, copy to clipboard)
-- [x] v0.4.0 Settings window: custom hotkeys with reset, UI language (Follow System / 简体中文 / English), screenshot folder picker
-- [ ] v0.2 Post-capture preview bar with annotations (rect / arrow / mosaic / undo), window & full-screen capture, hotkey customization
-- [ ] v0.3 Bilingual UI
+```
+Sources/
+├── SnapPlainCore/TextSanitizer.swift   Pure text-cleaning functions (unit-testable)
+└── SnapPlain/
+    ├── main.swift / AppDelegate.swift  Menu-bar app entry + hotkey registration
+    ├── StatusBarController.swift       Status-bar menu
+    ├── Capture/ScreenCapturer.swift    ScreenCaptureKit capture of all displays
+    ├── Capture/SelectionOverlay.swift  Multi-display overlay + drag selection + size badge
+    ├── Capture/CaptureController.swift Crop / clipboard / save / toast
+    ├── PlainText/ClipboardCleaner.swift Rich clipboard → plain text
+    ├── Settings/                       Settings window + hotkey recorder
+    ├── OCR/TextRecognizer.swift        On-device Vision OCR
+    ├── Support/                        Carbon hotkeys, permissions, preferences, launch at login, toast
+    └── ...
+Resources/Info.plist · AppIcon.icns
+scripts/build-app.sh
+Tests/SnapPlainCoreTests/               CLI self-checks (CLT has no XCTest)
+```
 
 ## License
 
