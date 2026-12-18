@@ -1,9 +1,16 @@
 import AppKit
 
 @MainActor
-final class StatusBarController: NSObject, NSMenuDelegate {
+final class StatusBarController: NSObject, NSWindowDelegate {
     private let statusItem: NSStatusItem
     private let capture: CaptureController
+    private var panel: MenuPanel?
+    private var globalClickMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var lastHideTime = Date.distantPast
+
+    private let rowWidth: CGFloat = 260
+    private let panelPadding: CGFloat = 6
 
     init(capture: CaptureController) {
         self.capture = capture
@@ -12,13 +19,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         if let button = statusItem.button {
             button.image = Self.makeStatusIcon()
+            button.target = self
+            button.action = #selector(togglePanel)
         }
         refreshTooltip()
-
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
-        rebuild(menu)
 
         NotificationCenter.default.addObserver(
             self,
@@ -87,13 +91,142 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         return image
     }
 
-    func menuWillOpen(_ menu: NSMenu) {
-        rebuild(menu)
+    // MARK: - 面板
+
+    @objc private func togglePanel() {
+        if let panel, panel.isVisible {
+            hidePanel()
+            return
+        }
+        // 点击状态栏图标时可能先触发 windowDidResignKey 把面板收起，避免同一次点击又立刻弹开
+        if Date().timeIntervalSince(lastHideTime) < 0.2 { return }
+        showPanel()
     }
 
-    private func rebuild(_ menu: NSMenu) {
-        menu.removeAllItems()
+    private func showPanel() {
         refreshTooltip()
+        let entries = buildEntries()
+
+        var height: CGFloat = 10 // 上下各 5pt 内边距
+        for entry in entries {
+            switch entry {
+            case .item: height += 26
+            case .separator: height += 9
+            }
+        }
+        let panelWidth = rowWidth + panelPadding * 2
+
+        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: height))
+        effect.material = .menu
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 10
+        effect.layer?.masksToBounds = true
+
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        effect.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: panelPadding),
+            stack.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -panelPadding),
+            stack.topAnchor.constraint(equalTo: effect.topAnchor, constant: 5),
+            stack.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -5)
+        ])
+
+        for entry in entries {
+            let view: NSView
+            let entryHeight: CGFloat
+            switch entry {
+            case .item(let title, let shortcut, let checked, let action):
+                view = MenuRowView(title: title, shortcut: shortcut, checked: checked, action: action)
+                entryHeight = 26
+            case .separator:
+                view = MenuSeparatorView()
+                entryHeight = 9
+            }
+            view.translatesAutoresizingMaskIntoConstraints = false
+            stack.addArrangedSubview(view)
+            NSLayoutConstraint.activate([
+                view.widthAnchor.constraint(equalTo: stack.widthAnchor),
+                view.heightAnchor.constraint(equalToConstant: entryHeight)
+            ])
+        }
+
+        let panel = self.panel ?? MenuPanel(
+            contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: height),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        self.panel = panel
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+        panel.isMovableByWindowBackground = false
+        panel.delegate = self
+        panel.contentView = effect
+        panel.setContentSize(NSSize(width: panelWidth, height: height))
+
+        // 贴着状态栏图标下方弹出，并夹在屏幕可见区域内
+        let buttonFrame = statusItem.button?.window?.frame
+            ?? NSRect(x: (NSScreen.main?.frame.maxX ?? 1440) - 48, y: (NSScreen.main?.frame.maxY ?? 900) - 30, width: 24, height: 24)
+        var origin = CGPoint(x: buttonFrame.midX - panelWidth / 2, y: buttonFrame.minY - height - 4)
+        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(buttonFrame) }) ?? NSScreen.main {
+            let visible = screen.visibleFrame
+            origin.x = min(max(origin.x, visible.minX + 6), visible.maxX - panelWidth - 6)
+            if origin.y < visible.minY + 6 { origin.y = visible.minY + 6 }
+        }
+        panel.setFrameOrigin(origin)
+
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in self?.hidePanel() }
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 { // Esc
+                self?.hidePanel()
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func hidePanel() {
+        removeMonitors()
+        guard let panel, panel.isVisible else { return }
+        lastHideTime = Date()
+        panel.delegate = nil
+        panel.orderOut(nil)
+    }
+
+    private func removeMonitors() {
+        if let globalClickMonitor {
+            NSEvent.removeMonitor(globalClickMonitor)
+            self.globalClickMonitor = nil
+        }
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hidePanel()
+    }
+
+    // MARK: - 菜单内容
+
+    private func buildEntries() -> [MenuPanelEntry] {
+        var entries: [MenuPanelEntry] = []
 
         if !HotKeyManager.shared.allRegistered {
             let names = HotKeyManager.shared.failedActions.map(\.title).joined(separator: "、")
@@ -101,102 +234,127 @@ final class StatusBarController: NSObject, NSMenuDelegate {
                 "⚠️ 热键注册失败：\(names)（可能被其他软件占用）",
                 "⚠️ Hotkey registration failed: \(names) (may be taken by another app)"
             )
-            let warn = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            warn.isEnabled = false
-            menu.addItem(warn)
-            menu.addItem(.separator())
+            entries.append(.item(title: title, shortcut: nil, checked: nil, action: {}))
+            entries.append(.separator)
         }
 
-        menu.addItem(makeHotKeyItem(.screenshot, title: L10n.t("截图", "Screenshot"), action: #selector(takeScreenshot)))
-        menu.addItem(makeHotKeyItem(.ocr, title: L10n.t("文字识别", "Text OCR"), action: #selector(recognizeText)))
-        menu.addItem(makeHotKeyItem(.plainPaste, title: L10n.t("粘贴为纯文本", "Paste as Plain Text"), action: #selector(pastePlainText)))
-        menu.addItem(.separator())
+        let shotCombo = Preferences.shared.combo(for: .screenshot).displayString
+        let ocrCombo = Preferences.shared.combo(for: .ocr).displayString
+        let pasteCombo = Preferences.shared.combo(for: .plainPaste).displayString
 
-        menu.addItem(makeItem(L10n.t("设置…", "Settings…"), #selector(openSettings), keyEquivalent: ",", modifiers: [.command]))
-        menu.addItem(.separator())
+        entries.append(.item(
+            title: L10n.t("截图", "Screenshot"),
+            shortcut: shotCombo,
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.takeScreenshot() } }
+        ))
+        entries.append(.item(
+            title: L10n.t("文字识别", "Text OCR"),
+            shortcut: ocrCombo,
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.recognizeText() } }
+        ))
+        entries.append(.item(
+            title: L10n.t("粘贴为纯文本", "Paste as Plain Text"),
+            shortcut: pasteCombo,
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.pastePlainText() } }
+        ))
+        entries.append(.separator)
 
-        let autoSave = makeItem(L10n.t("截图后自动存盘", "Auto-save screenshots"), #selector(toggleAutoSave))
-        autoSave.state = Preferences.shared.autoSaveScreenshots ? .on : .off
-        menu.addItem(autoSave)
+        entries.append(.item(
+            title: L10n.t("设置…", "Settings…"),
+            shortcut: "⌘,",
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.openSettings() } }
+        ))
+        entries.append(.separator)
 
-        menu.addItem(makeItem(L10n.t("打开截图文件夹", "Open Screenshots Folder"), #selector(openScreenshotFolder)))
-        menu.addItem(.separator())
+        entries.append(.item(
+            title: L10n.t("截图后自动存盘", "Auto-save screenshots"),
+            shortcut: nil,
+            checked: Preferences.shared.autoSaveScreenshots,
+            action: { [weak self] in self?.performAndHide { $0.toggleAutoSave() } }
+        ))
+        entries.append(.item(
+            title: L10n.t("打开截图文件夹", "Open Screenshots Folder"),
+            shortcut: nil,
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.openScreenshotFolder() } }
+        ))
+        entries.append(.separator)
 
-        let launch = makeItem(L10n.t("登录时启动", "Launch at Login"), #selector(toggleLaunchAtLogin))
-        launch.state = LaunchAtLogin.isEnabled ? .on : .off
-        menu.addItem(launch)
+        entries.append(.item(
+            title: L10n.t("登录时启动", "Launch at Login"),
+            shortcut: nil,
+            checked: LaunchAtLogin.isEnabled,
+            action: { [weak self] in self?.performAndHide { $0.toggleLaunchAtLogin() } }
+        ))
+        entries.append(.item(
+            title: L10n.t("关于 SnapPlain", "About SnapPlain"),
+            shortcut: nil,
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.showAbout() } }
+        ))
+        entries.append(.separator)
 
-        menu.addItem(makeItem(L10n.t("关于 SnapPlain", "About SnapPlain"), #selector(showAbout)))
-        menu.addItem(.separator())
-        menu.addItem(makeItem(L10n.t("退出 SnapPlain", "Quit SnapPlain"), #selector(quit), keyEquivalent: "q", modifiers: [.command]))
+        entries.append(.item(
+            title: L10n.t("退出 SnapPlain", "Quit SnapPlain"),
+            shortcut: "⌘Q",
+            checked: nil,
+            action: { [weak self] in self?.performAndHide { $0.quit() } }
+        ))
+
+        return entries
     }
 
-    private func makeItem(
-        _ title: String,
-        _ action: Selector,
-        keyEquivalent: String = "",
-        modifiers: NSEvent.ModifierFlags = []
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
-        if !keyEquivalent.isEmpty {
-            item.keyEquivalentModifierMask = modifiers
-        }
-        item.target = self
-        return item
-    }
-
-    /// 全局热键用菜单自带的右侧快捷键样式显示（和「设置」「退出」一致，右对齐显灰）。
-    private func makeHotKeyItem(_ action: HotKeyAction, title: String, action selector: Selector) -> NSMenuItem {
-        let combo = Preferences.shared.combo(for: action)
-        if let equivalent = combo.menuKeyEquivalent {
-            return makeItem(title, selector, keyEquivalent: equivalent, modifiers: combo.menuModifierMask)
-        }
-        return makeItem("\(title)（\(combo.displayString)）", selector)
+    /// 先收起面板，再执行动作（需要的话稍等面板从屏幕消失）。
+    private func performAndHide(_ action: (StatusBarController) -> Void) {
+        hidePanel()
+        action(self)
     }
 
     // MARK: - 动作
 
-    @objc private func takeScreenshot() {
+    private func takeScreenshot() {
         scheduleCapture(.screenshot)
     }
 
-    @objc private func recognizeText() {
+    private func recognizeText() {
         scheduleCapture(.ocr)
     }
 
-    /// 菜单项的 action 是在菜单关闭动画尚未结束时触发的，立刻盖遮罩会被菜单跟踪循环挡住；
-    /// 稍等菜单彻底收起再进入截图/识别模式。
+    private func pastePlainText() {
+        PlainPaste.perform()
+    }
+
+    /// 从面板点截图 / 识别时，等面板从屏幕上完全消失再抓屏，避免把面板本身截进去。
     private func scheduleCapture(_ mode: CaptureMode) {
-        statusItem.menu?.cancelTracking()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             self?.capture.startCapture(mode: mode)
         }
     }
 
-    @objc private func pastePlainText() {
-        PlainPaste.perform()
-    }
-
-    @objc private func openSettings() {
+    private func openSettings() {
         SettingsWindowController.shared.show()
     }
 
-    @objc private func toggleAutoSave() {
+    private func toggleAutoSave() {
         Preferences.shared.autoSaveScreenshots.toggle()
     }
 
-    @objc private func openScreenshotFolder() {
+    private func openScreenshotFolder() {
         let url = Preferences.shared.saveDirectoryURL
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         NSWorkspace.shared.open(url)
     }
 
-    @objc private func toggleLaunchAtLogin() {
+    private func toggleLaunchAtLogin() {
         LaunchAtLogin.toggle()
     }
 
-    @objc private func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+    private func showAbout() {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.1"
         let shot = Preferences.shared.combo(for: .screenshot).displayString
         let ocr = Preferences.shared.combo(for: .ocr).displayString
         let paste = Preferences.shared.combo(for: .plainPaste).displayString
@@ -207,7 +365,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         Alerts.show(title: "SnapPlain \(version)", message: message)
     }
 
-    @objc private func quit() {
+    private func quit() {
         NSApp.terminate(nil)
     }
 }
