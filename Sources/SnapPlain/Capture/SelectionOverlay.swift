@@ -167,6 +167,9 @@ final class SelectionOverlay {
                 backing: .buffered,
                 defer: false
             )
+            // 程序创建的 NSWindow 默认 isReleasedWhenClosed = true，
+            // Swift ARC 下 close() 会触发过度释放，闪退在自动释放池回收时。
+            window.isReleasedWhenClosed = false
             window.isOpaque = false
             window.backgroundColor = .clear
             window.hasShadow = false
