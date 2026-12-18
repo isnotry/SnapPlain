@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -7,30 +6,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let capture = CaptureController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // ⌥⇧S 截图
-        let shotOK = GlobalHotKeyCenter.shared.register(
-            keyCode: UInt32(kVK_ANSI_S),
-            modifiers: UInt32(optionKey | shiftKey)
-        ) { [weak self] in
-            self?.capture.startCapture()
-        }
+        HotKeyManager.shared.setHandlers(
+            screenshot: { [weak self] in
+                self?.capture.startCapture(mode: .screenshot)
+            },
+            ocr: { [weak self] in
+                self?.capture.startCapture(mode: .ocr)
+            },
+            plainPaste: {
+                PlainPaste.perform()
+            }
+        )
+        HotKeyManager.shared.applyAll()
 
-        // ⌥⇧V 洗成纯文本并直接粘贴
-        let cleanOK = GlobalHotKeyCenter.shared.register(
-            keyCode: UInt32(kVK_ANSI_V),
-            modifiers: UInt32(optionKey | shiftKey)
-        ) {
-            PlainPaste.perform()
-        }
+        statusBar = StatusBarController(capture: capture)
+    }
 
-        // ⌥⇧O 框选文字识别
-        let ocrOK = GlobalHotKeyCenter.shared.register(
-            keyCode: UInt32(kVK_ANSI_O),
-            modifiers: UInt32(optionKey | shiftKey)
-        ) { [weak self] in
-            self?.capture.startCapture(mode: .ocr)
-        }
-
-        statusBar = StatusBarController(capture: capture, hotKeysOK: shotOK && cleanOK && ocrOK)
+    /// 应用已在运行时再次从 Finder / `open` 打开：直接弹出设置窗口。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        SettingsWindowController.shared.show()
+        return false
     }
 }

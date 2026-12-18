@@ -8,22 +8,23 @@ enum PlainPaste {
         guard Permissions.ensureAccessibility() else { return }
 
         guard let result = ClipboardCleaner.clean() else {
-            Toast.show("剪贴板里没有文字")
+            Toast.show(L10n.t("剪贴板里没有文字", "No text in clipboard"))
             return
         }
 
         Task { @MainActor in
             await waitForHotKeyRelease()
             postCommandV()
-            Toast.show("已粘贴纯文本 · \(result.cleanedLength) 字")
+            Toast.show(L10n.t("已粘贴纯文本 · \(result.cleanedLength) 字", "Pasted as plain text · \(result.cleanedLength) chars"))
         }
     }
 
-    /// 等用户松开 ⌥⇧ 再发 ⌘V，避免热键的修饰键混进模拟按键里。
+    /// 等用户松开热键的修饰键（⌃⌥⇧⌘ 任意组合）再发 ⌘V，避免混进模拟按键里。
     private static func waitForHotKeyRelease() async {
+        let relevant: CGEventFlags = [.maskShift, .maskAlternate, .maskControl, .maskCommand]
         for _ in 0..<30 {
             let flags = CGEventSource.flagsState(.combinedSessionState)
-            if !flags.contains(.maskShift) && !flags.contains(.maskAlternate) { break }
+            if flags.intersection(relevant).isEmpty { break }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         // 再加一点余量，让目标应用的输入焦点稳定下来

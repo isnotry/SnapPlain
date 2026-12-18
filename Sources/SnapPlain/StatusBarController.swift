@@ -4,23 +4,44 @@ import AppKit
 final class StatusBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let capture: CaptureController
-    private let hotKeysOK: Bool
 
-    init(capture: CaptureController, hotKeysOK: Bool) {
+    init(capture: CaptureController) {
         self.capture = capture
-        self.hotKeysOK = hotKeysOK
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
         if let button = statusItem.button {
             button.image = Self.makeStatusIcon()
-            button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 粘贴为纯文本 · ⌥⇧O 文字识别"
         }
+        refreshTooltip()
 
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
         rebuild(menu)
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(refreshTooltip),
+            name: .snapPlainLanguageChanged,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(refreshTooltip),
+            name: .snapPlainHotKeysChanged,
+            object: nil
+        )
+    }
+
+    @objc private func refreshTooltip() {
+        let shot = Preferences.shared.combo(for: .screenshot).displayString
+        let ocr = Preferences.shared.combo(for: .ocr).displayString
+        let paste = Preferences.shared.combo(for: .plainPaste).displayString
+        statusItem.button?.toolTip = L10n.t(
+            "SnapPlain · \(shot) 截图 · \(paste) 粘贴为纯文本 · \(ocr) 文字识别",
+            "SnapPlain · \(shot) screenshot · \(paste) paste as plain text · \(ocr) text OCR"
+        )
     }
 
     /// 菜单栏模板图标：用代码画成和 App 图标同一套图形语言（取景框四角 + T + 两行文字线），
@@ -72,33 +93,46 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     private func rebuild(_ menu: NSMenu) {
         menu.removeAllItems()
+        refreshTooltip()
 
-        if !hotKeysOK {
-            let warn = NSMenuItem(title: "⚠️ 热键注册失败（可能被其他软件占用）", action: nil, keyEquivalent: "")
+        if !HotKeyManager.shared.allRegistered {
+            let names = HotKeyManager.shared.failedActions.map(\.title).joined(separator: "、")
+            let title = L10n.t(
+                "⚠️ 热键注册失败：\(names)（可能被其他软件占用）",
+                "⚠️ Hotkey registration failed: \(names) (may be taken by another app)"
+            )
+            let warn = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             warn.isEnabled = false
             menu.addItem(warn)
             menu.addItem(.separator())
         }
 
-        menu.addItem(makeItem("截图（⌥⇧S）", #selector(takeScreenshot)))
-        menu.addItem(makeItem("文字识别（⌥⇧O）", #selector(recognizeText)))
-        menu.addItem(makeItem("粘贴为纯文本（⌥⇧V）", #selector(pastePlainText)))
+        let shot = Preferences.shared.combo(for: .screenshot).displayString
+        let ocr = Preferences.shared.combo(for: .ocr).displayString
+        let paste = Preferences.shared.combo(for: .plainPaste).displayString
+
+        menu.addItem(makeItem(L10n.t("截图（\(shot)）", "Screenshot (\(shot))"), #selector(takeScreenshot)))
+        menu.addItem(makeItem(L10n.t("文字识别（\(ocr)）", "Text OCR (\(ocr))"), #selector(recognizeText)))
+        menu.addItem(makeItem(L10n.t("粘贴为纯文本（\(paste)）", "Paste as Plain Text (\(paste))"), #selector(pastePlainText)))
         menu.addItem(.separator())
 
-        let autoSave = makeItem("截图后自动存盘", #selector(toggleAutoSave))
+        menu.addItem(makeItem(L10n.t("设置…", "Settings…"), #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(.separator())
+
+        let autoSave = makeItem(L10n.t("截图后自动存盘", "Auto-save screenshots"), #selector(toggleAutoSave))
         autoSave.state = Preferences.shared.autoSaveScreenshots ? .on : .off
         menu.addItem(autoSave)
 
-        menu.addItem(makeItem("打开截图文件夹", #selector(openScreenshotFolder)))
+        menu.addItem(makeItem(L10n.t("打开截图文件夹", "Open Screenshots Folder"), #selector(openScreenshotFolder)))
         menu.addItem(.separator())
 
-        let launch = makeItem("登录时启动", #selector(toggleLaunchAtLogin))
+        let launch = makeItem(L10n.t("登录时启动", "Launch at Login"), #selector(toggleLaunchAtLogin))
         launch.state = LaunchAtLogin.isEnabled ? .on : .off
         menu.addItem(launch)
 
-        menu.addItem(makeItem("关于 SnapPlain", #selector(showAbout)))
+        menu.addItem(makeItem(L10n.t("关于 SnapPlain", "About SnapPlain"), #selector(showAbout)))
         menu.addItem(.separator())
-        menu.addItem(makeItem("退出 SnapPlain", #selector(quit), keyEquivalent: "q"))
+        menu.addItem(makeItem(L10n.t("退出 SnapPlain", "Quit SnapPlain"), #selector(quit), keyEquivalent: "q"))
     }
 
     private func makeItem(_ title: String, _ action: Selector, keyEquivalent: String = "") -> NSMenuItem {
@@ -110,7 +144,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     // MARK: - 动作
 
     @objc private func takeScreenshot() {
-        capture.startCapture()
+        capture.startCapture(mode: .screenshot)
     }
 
     @objc private func recognizeText() {
@@ -119,6 +153,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func pastePlainText() {
         PlainPaste.perform()
+    }
+
+    @objc private func openSettings() {
+        SettingsWindowController.shared.show()
     }
 
     @objc private func toggleAutoSave() {
@@ -136,10 +174,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func showAbout() {
-        Alerts.show(
-            title: "SnapPlain 0.3.0",
-            message: "轻量截图 + 文字识别 + 纯文本粘贴的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧O  框选识别图片文字，复制到剪贴板（本地 Vision，中英文）\n⌥⇧V  把剪贴板富文本洗成纯文本并直接粘贴（需辅助功能权限）\n\n开源 MIT · github.com/isnotry/SnapPlain"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+        let shot = Preferences.shared.combo(for: .screenshot).displayString
+        let ocr = Preferences.shared.combo(for: .ocr).displayString
+        let paste = Preferences.shared.combo(for: .plainPaste).displayString
+        let message = L10n.t(
+            "轻量截图 + 文字识别 + 纯文本粘贴的 macOS 菜单栏工具。\n\n\(shot)  框选截图，松手复制到剪贴板\n\(ocr)  框选识别图片文字，复制到剪贴板（本地 Vision，中英文）\n\(paste)  把剪贴板富文本洗成纯文本并直接粘贴（需辅助功能权限）\n\n开源 MIT · github.com/isnotry/SnapPlain",
+            "A lightweight macOS menu-bar tool for screenshots, text OCR, and plain-text pasting.\n\n\(shot)  Drag to capture — release to copy to clipboard\n\(ocr)  Drag to OCR on-screen text into clipboard (on-device Vision, Chinese + English)\n\(paste)  Strip clipboard rich text and paste it directly (needs Accessibility)\n\nOpen source MIT · github.com/isnotry/SnapPlain"
         )
+        Alerts.show(title: "SnapPlain \(version)", message: message)
     }
 
     @objc private func quit() {

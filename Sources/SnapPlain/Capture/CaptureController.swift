@@ -26,7 +26,7 @@ final class CaptureController {
                 self.presentOverlay(with: shots)
             } catch {
                 self.isBusy = false
-                Alerts.show(title: mode == .ocr ? "文字识别失败" : "截图失败", message: error.localizedDescription)
+                Alerts.show(title: mode == .ocr ? L10n.t("文字识别失败", "OCR Failed") : L10n.t("截图失败", "Capture Failed"), message: error.localizedDescription)
             }
         }
     }
@@ -55,7 +55,7 @@ final class CaptureController {
 
     private func finish(shot: ScreenShot, rect: CGRect) {
         guard let cropped = Self.crop(shot: shot, rect: rect) else {
-            Toast.show("选区太小，已取消")
+            Toast.show(L10n.t("选区太小，已取消", "Selection too small — cancelled"))
             return
         }
 
@@ -67,23 +67,23 @@ final class CaptureController {
                 _ = try ImageFileSaver.save(cropped)
                 saved = true
             } catch {
-                Toast.show("已复制，但存盘失败")
+                Toast.show(L10n.t("已复制，但存盘失败", "Copied, but saving failed"))
                 return
             }
         }
 
         let globalRect = globalRect(for: shot, rect: rect)
         let sizeText = "\(cropped.width) × \(cropped.height)"
-        Toast.show(saved ? "已复制并保存 \(sizeText)" : "已复制 \(sizeText)", near: globalRect)
+        Toast.show(saved ? L10n.t("已复制并保存 \(sizeText)", "Copied & saved \(sizeText)") : L10n.t("已复制 \(sizeText)", "Copied \(sizeText)"), near: globalRect)
     }
 
     private func finishOCR(shot: ScreenShot, rect: CGRect) {
         guard let cropped = Self.crop(shot: shot, rect: rect) else {
-            Toast.show("选区太小，已取消")
+            Toast.show(L10n.t("选区太小，已取消", "Selection too small — cancelled"))
             return
         }
         let globalRect = globalRect(for: shot, rect: rect)
-        Toast.show("正在识别文字…", near: globalRect)
+        Toast.show(L10n.t("正在识别文字…", "Recognizing text…"), near: globalRect)
 
         Task { @MainActor in
             do {
@@ -92,15 +92,15 @@ final class CaptureController {
                 }.value
                 let cleaned = TextSanitizer.sanitize(text)
                 guard !cleaned.isEmpty else {
-                    Toast.show("没有识别到文字", near: globalRect)
+                    Toast.show(L10n.t("没有识别到文字", "No text found"), near: globalRect)
                     return
                 }
                 let pb = NSPasteboard.general
                 pb.clearContents()
                 pb.setString(cleaned, forType: .string)
-                Toast.show("已识别并复制 \(cleaned.count) 字", near: globalRect)
+                Toast.show(L10n.t("已识别并复制 \(cleaned.count) 字", "Recognized & copied \(cleaned.count) chars"), near: globalRect)
             } catch {
-                Toast.show("识别失败", near: globalRect)
+                Toast.show(L10n.t("识别失败", "Recognition failed"), near: globalRect)
             }
         }
     }

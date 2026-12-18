@@ -15,7 +15,7 @@ enum LaunchAtLogin {
                 try SMAppService.mainApp.register()
             }
         } catch {
-            Alerts.show(title: "设置登录时启动失败", message: error.localizedDescription)
+            Alerts.show(title: L10n.t("设置登录时启动失败", "Failed to update Launch at Login"), message: error.localizedDescription)
         }
     }
 }
@@ -27,7 +27,7 @@ enum Alerts {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: "好")
+        alert.addButton(withTitle: L10n.t("好", "OK"))
         alert.runModal()
     }
 }

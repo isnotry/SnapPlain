@@ -18,9 +18,9 @@ enum ScreenCaptureError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noDisplays:
-            return "没有找到可截图的显示器。"
+            return L10n.t("没有找到可截图的显示器。", "No display available to capture.")
         case .captureFailed(let reason):
-            return "截屏失败：\(reason)"
+            return L10n.t("截屏失败：\(reason)", "Capture failed: \(reason)")
         }
     }
 }

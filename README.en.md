@@ -26,7 +26,8 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 
 ## Features
 
-- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧O` to OCR text, `⌥⇧V` to paste as plain text, from any app
+- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧O` to OCR text, `⌥⇧V` to paste as plain text, from any app; all three are customizable
+- **Settings window** — customize hotkeys, switch UI language (Follow System / 简体中文 / English), change the screenshot folder
 - **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
 - **Release to copy** — PNG + TIFF go straight to the clipboard; `Esc` cancels cleanly
 - **Simple OCR** — `⌥⇧O` region OCR with on-device Vision (Chinese + English), lines ordered top-to-bottom, cleaned and copied to clipboard
@@ -44,6 +45,14 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 | `Esc` | Cancel the current capture |
 | `⌥⇧O` (global) | OCR a selected region → recognized text copied to clipboard (paste with `⌘V`) |
 | `⌥⇧V` (global) | Strip rich-text formatting from clipboard text and paste it directly (copy with `⌘C` first) |
+
+## Settings
+
+Menu bar icon → "Settings…" (or reopen SnapPlain while it's running):
+
+- **Hotkeys**: click a key box and press a new combo (must include `⌃`, `⌥`, or `⌘`; `Esc` cancels). Each row has a Reset button; duplicates or combos taken by other apps are rejected with an alert.
+- **Screenshots**: toggle auto-save, choose a save folder with "Change…", reveal it with "Open", or reset to `~/Pictures/SnapPlain`.
+- **General**: UI language (Follow System / 简体中文 / English) and Launch at Login.
 
 ## Installation
 
@@ -81,6 +90,7 @@ No network, no uploads, no data collection. Preferences live in local `UserDefau
 - [x] v0.1 Region capture → clipboard, plain-text clipboard, multi-display, permission guide, auto-save, launch at login
 - [x] v0.2.0 `⌥⇧V` paste-as-plain-text (clean clipboard and simulate `⌘V`, needs Accessibility)
 - [x] v0.3.0 `⌥⇧O` simple OCR (local Vision, Chinese + English, copy to clipboard)
+- [x] v0.4.0 Settings window: custom hotkeys with reset, UI language (Follow System / 简体中文 / English), screenshot folder picker
 - [ ] v0.2 Post-capture preview bar with annotations (rect / arrow / mosaic / undo), window & full-screen capture, hotkey customization
 - [ ] v0.3 Bilingual UI
 

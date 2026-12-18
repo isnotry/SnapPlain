@@ -35,6 +35,16 @@ final class GlobalHotKeyCenter {
         return true
     }
 
+    /// 注销全部热键（改设置时先全部撤掉再按新组合重新注册）。
+    func unregisterAll() {
+        for ref in hotKeyRefs {
+            UnregisterEventHotKey(ref)
+        }
+        hotKeyRefs.removeAll()
+        handlers.removeAll()
+        nextID = 1
+    }
+
     fileprivate func handle(id: UInt32) {
         handlers[id]?()
     }
