@@ -14,7 +14,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         if let button = statusItem.button {
             button.image = Self.makeStatusIcon()
-            button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 粘贴为纯文本"
+            button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 粘贴为纯文本 · ⌥⇧O 文字识别"
         }
 
         let menu = NSMenu()
@@ -81,6 +81,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(makeItem("截图（⌥⇧S）", #selector(takeScreenshot)))
+        menu.addItem(makeItem("文字识别（⌥⇧O）", #selector(recognizeText)))
         menu.addItem(makeItem("粘贴为纯文本（⌥⇧V）", #selector(pastePlainText)))
         menu.addItem(.separator())
 
@@ -112,6 +113,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         capture.startCapture()
     }
 
+    @objc private func recognizeText() {
+        capture.startCapture(mode: .ocr)
+    }
+
     @objc private func pastePlainText() {
         PlainPaste.perform()
     }
@@ -132,8 +137,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func showAbout() {
         Alerts.show(
-            title: "SnapPlain 0.2.0",
-            message: "轻量截图 + 清除文字格式的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧V  把剪贴板富文本洗成纯文本并直接粘贴（需辅助功能权限）\n\n开源 MIT · github.com/isnotry/SnapPlain"
+            title: "SnapPlain 0.3.0",
+            message: "轻量截图 + 文字识别 + 纯文本粘贴的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧O  框选识别图片文字，复制到剪贴板（本地 Vision，中英文）\n⌥⇧V  把剪贴板富文本洗成纯文本并直接粘贴（需辅助功能权限）\n\n开源 MIT · github.com/isnotry/SnapPlain"
         )
     }
 

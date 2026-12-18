@@ -1,16 +1,24 @@
 import AppKit
+import SnapPlainCore
+
+enum CaptureMode {
+    case screenshot
+    case ocr
+}
 
 @MainActor
 final class CaptureController {
     private var overlay: SelectionOverlay?
     private var isBusy = false
+    private var pendingMode: CaptureMode = .screenshot
 
-    // MARK: - 截图
+    // MARK: - 截图 / 文字识别
 
-    func startCapture() {
+    func startCapture(mode: CaptureMode = .screenshot) {
         guard !isBusy else { return }
         guard Permissions.ensureScreenRecording() else { return }
 
+        pendingMode = mode
         isBusy = true
         Task { @MainActor in
             do {
@@ -18,7 +26,7 @@ final class CaptureController {
                 self.presentOverlay(with: shots)
             } catch {
                 self.isBusy = false
-                Alerts.show(title: "截图失败", message: error.localizedDescription)
+                Alerts.show(title: mode == .ocr ? "文字识别失败" : "截图失败", message: error.localizedDescription)
             }
         }
     }
@@ -30,7 +38,12 @@ final class CaptureController {
             onSelect: { [weak self] shot, rect in
                 self?.overlay = nil
                 self?.isBusy = false
-                self?.finish(shot: shot, rect: rect)
+                let mode = self?.pendingMode ?? .screenshot
+                if mode == .ocr {
+                    self?.finishOCR(shot: shot, rect: rect)
+                } else {
+                    self?.finish(shot: shot, rect: rect)
+                }
             },
             onCancel: { [weak self] in
                 self?.overlay = nil
@@ -59,15 +72,47 @@ final class CaptureController {
             }
         }
 
+        let globalRect = globalRect(for: shot, rect: rect)
+        let sizeText = "\(cropped.width) × \(cropped.height)"
+        Toast.show(saved ? "已复制并保存 \(sizeText)" : "已复制 \(sizeText)", near: globalRect)
+    }
+
+    private func finishOCR(shot: ScreenShot, rect: CGRect) {
+        guard let cropped = Self.crop(shot: shot, rect: rect) else {
+            Toast.show("选区太小，已取消")
+            return
+        }
+        let globalRect = globalRect(for: shot, rect: rect)
+        Toast.show("正在识别文字…", near: globalRect)
+
+        Task { @MainActor in
+            do {
+                let text = try await Task.detached(priority: .userInitiated) {
+                    try TextRecognizer.recognize(cropped)
+                }.value
+                let cleaned = TextSanitizer.sanitize(text)
+                guard !cleaned.isEmpty else {
+                    Toast.show("没有识别到文字", near: globalRect)
+                    return
+                }
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(cleaned, forType: .string)
+                Toast.show("已识别并复制 \(cleaned.count) 字", near: globalRect)
+            } catch {
+                Toast.show("识别失败", near: globalRect)
+            }
+        }
+    }
+
+    private func globalRect(for shot: ScreenShot, rect: CGRect) -> CGRect {
         let screenFrame = shot.screen.frame
-        let globalRect = CGRect(
+        return CGRect(
             x: screenFrame.minX + rect.minX,
             y: screenFrame.maxY - rect.maxY,
             width: rect.width,
             height: rect.height
         )
-        let sizeText = "\(cropped.width) × \(cropped.height)"
-        Toast.show(saved ? "已复制并保存 \(sizeText)" : "已复制 \(sizeText)", near: globalRect)
     }
 
     /// 选区是视图坐标（左上原点、点），换成 CGImage 像素坐标裁剪。

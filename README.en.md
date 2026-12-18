@@ -8,7 +8,7 @@
 ![No network](https://img.shields.io/badge/network-none-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-> Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧V` to strip rich-text formatting from the clipboard and paste it directly. A tiny menu-bar utility, just over 2 MB.
+> Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧O` to OCR text from any screen region. Press `⌥⇧V` to strip rich-text formatting from the clipboard and paste it directly. A tiny menu-bar utility, just over 2 MB.
 
 ![SnapPlain icon](docs/icon.png)
 
@@ -16,18 +16,20 @@
 
 ## What it is
 
-SnapPlain is a lightweight macOS menu-bar utility that does two everyday things:
+SnapPlain is a lightweight macOS menu-bar utility that does three everyday things:
 
 1. **Region screenshot** — hit the global hotkey, the screen freezes, drag a rectangle, release, and the pixels land in your clipboard (optionally saved to disk too).
-2. **Paste as plain text** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines, then pasted straight into the frontmost app — no extra `⌘V` needed.
+2. **Text OCR** — hit `⌥⇧O`, drag a region over any on-screen text (images, videos, scans, screenshots), and local Vision OCR extracts Chinese + English text into your clipboard.
+3. **Paste as plain text** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines, then pasted straight into the frontmost app — no extra `⌘V` needed.
 
-Built with pure native Swift (ScreenCaptureKit + AppKit + Carbon hot keys). **Zero third-party dependencies**, no Electron, no WebView, no network, no account, no telemetry.
+Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot keys). **Zero third-party dependencies**, no Electron, no WebView, no network, no account, no telemetry.
 
 ## Features
 
-- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧V` to paste as plain text, from any app
+- **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧O` to OCR text, `⌥⇧V` to paste as plain text, from any app
 - **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
 - **Release to copy** — PNG + TIFF go straight to the clipboard; `Esc` cancels cleanly
+- **Simple OCR** — `⌥⇧O` region OCR with on-device Vision (Chinese + English), lines ordered top-to-bottom, cleaned and copied to clipboard
 - **One-key plain paste** — cleans the clipboard then simulates `⌘V` into the focused app (needs Accessibility permission)
 - **Text sanitizing** — unify line endings, strip zero-width chars, normalize non-breaking spaces, trim lines, collapse repeated blank lines
 - **Optional auto-save** — toggle in the menu; saves to `~/Pictures/SnapPlain/Snap-YYYY-MM-DD-HHmmss.png`
@@ -40,6 +42,7 @@ Built with pure native Swift (ScreenCaptureKit + AppKit + Carbon hot keys). **Ze
 |---|---|
 | `⌥⇧S` (global) | Drag-select a region → release to copy to clipboard |
 | `Esc` | Cancel the current capture |
+| `⌥⇧O` (global) | OCR a selected region → recognized text copied to clipboard (paste with `⌘V`) |
 | `⌥⇧V` (global) | Strip rich-text formatting from clipboard text and paste it directly (copy with `⌘C` first) |
 
 ## Installation
@@ -65,7 +68,7 @@ open dist/SnapPlain.app           # launch (viewfinder icon appears in menu bar)
 
 | Permission | Why | Without it |
 |---|---|---|
-| Screen Recording | Taking screenshots | Capture unavailable; an alert guides you to Settings |
+| Screen Recording | Screenshots and OCR region selection | Capture unavailable; an alert guides you to Settings |
 | Accessibility | Simulating `⌘V` after cleaning for `⌥⇧V` | Auto-paste disabled; an alert guides you to Settings |
 | Launch at login (optional) | Start on login | Everything else still works |
 
@@ -77,6 +80,7 @@ No network, no uploads, no data collection. Preferences live in local `UserDefau
 
 - [x] v0.1 Region capture → clipboard, plain-text clipboard, multi-display, permission guide, auto-save, launch at login
 - [x] v0.2.0 `⌥⇧V` paste-as-plain-text (clean clipboard and simulate `⌘V`, needs Accessibility)
+- [x] v0.3.0 `⌥⇧O` simple OCR (local Vision, Chinese + English, copy to clipboard)
 - [ ] v0.2 Post-capture preview bar with annotations (rect / arrow / mosaic / undo), window & full-screen capture, hotkey customization
 - [ ] v0.3 Bilingual UI
 

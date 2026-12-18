@@ -23,6 +23,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PlainPaste.perform()
         }
 
-        statusBar = StatusBarController(capture: capture, hotKeysOK: shotOK && cleanOK)
+        // ⌥⇧O 框选文字识别
+        let ocrOK = GlobalHotKeyCenter.shared.register(
+            keyCode: UInt32(kVK_ANSI_O),
+            modifiers: UInt32(optionKey | shiftKey)
+        ) { [weak self] in
+            self?.capture.startCapture(mode: .ocr)
+        }
+
+        statusBar = StatusBarController(capture: capture, hotKeysOK: shotOK && cleanOK && ocrOK)
     }
 }
