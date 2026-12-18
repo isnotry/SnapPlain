@@ -13,19 +13,57 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         super.init()
 
         if let button = statusItem.button {
-            if let image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "SnapPlain") {
-                image.isTemplate = true
-                button.image = image
-                button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 清除文字格式"
-            } else {
-                button.title = "SP"
-            }
+            button.image = Self.makeStatusIcon()
+            button.toolTip = "SnapPlain · ⌥⇧S 截图 · ⌥⇧V 清除文字格式"
         }
 
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
         rebuild(menu)
+    }
+
+    /// 菜单栏模板图标：用代码画成和 App 图标同一套图形语言（取景框四角 + T + 两行文字线），
+    /// `isTemplate = true` 让系统按浅色/深色菜单栏自动反色。
+    private static func makeStatusIcon() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
+            NSColor.black.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = 1.6
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+
+            let inset: CGFloat = 1.6
+            let arm: CGFloat = 3.4
+            let minX = rect.minX + inset, maxX = rect.maxX - inset
+            let minY = rect.minY + inset, maxY = rect.maxY - inset
+            let corners: [(CGPoint, CGPoint, CGPoint)] = [
+                (CGPoint(x: minX, y: minY + arm), CGPoint(x: minX, y: minY), CGPoint(x: minX + arm, y: minY)),
+                (CGPoint(x: maxX - arm, y: minY), CGPoint(x: maxX, y: minY), CGPoint(x: maxX, y: minY + arm)),
+                (CGPoint(x: maxX, y: maxY - arm), CGPoint(x: maxX, y: maxY), CGPoint(x: maxX - arm, y: maxY)),
+                (CGPoint(x: minX + arm, y: maxY), CGPoint(x: minX, y: maxY), CGPoint(x: minX, y: maxY - arm))
+            ]
+            for (a, b, c) in corners {
+                path.move(to: a)
+                path.line(to: b)
+                path.line(to: c)
+            }
+            // T
+            path.move(to: CGPoint(x: 6.0, y: 6.5))
+            path.line(to: CGPoint(x: 12.0, y: 6.5))
+            path.move(to: CGPoint(x: 9.0, y: 6.5))
+            path.line(to: CGPoint(x: 9.0, y: 10.2))
+            // 两行文字线
+            path.move(to: CGPoint(x: 6.2, y: 12.0))
+            path.line(to: CGPoint(x: 11.8, y: 12.0))
+            path.move(to: CGPoint(x: 6.2, y: 14.4))
+            path.line(to: CGPoint(x: 10.2, y: 14.4))
+
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -94,7 +132,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func showAbout() {
         Alerts.show(
-            title: "SnapPlain 0.1.1",
+            title: "SnapPlain 0.1.2",
             message: "轻量截图 + 清除文字格式的 macOS 菜单栏工具。\n\n⌥⇧S  框选截图，松手复制到剪贴板\n⌥⇧V  把剪贴板的富文本清洗成纯文本\n\n开源 MIT · github.com/isnotry/SnapPlain"
         )
     }

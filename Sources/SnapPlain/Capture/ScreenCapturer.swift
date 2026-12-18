@@ -49,8 +49,11 @@ enum ScreenCapturer {
 
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let config = SCStreamConfiguration()
-            config.width = display.width
-            config.height = display.height
+            // SCDisplay.width/height 是「点」，不是物理像素；Retina 屏要乘缩放倍率，
+            // 否则抓出来的图只有一半分辨率，裁剪出来的截图会发糊。
+            let scale = screen.backingScaleFactor
+            config.width = Int((CGFloat(display.width) * scale).rounded())
+            config.height = Int((CGFloat(display.height) * scale).rounded())
             config.showsCursor = false
             config.captureResolution = .best
 
