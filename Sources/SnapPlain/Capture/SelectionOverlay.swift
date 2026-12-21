@@ -322,12 +322,22 @@ final class SelectionView: NSView {
         return BrushToolbar.layout(forSelection: sel, bounds: bounds)
     }
 
+    private var isDarkAppearance: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     private func drawToolbar(_ layout: ToolbarLayout, in ctx: CGContext) {
         let state = BrushToolbar.State(
             colorIndex: selectedColorIndex,
             widthIndex: selectedWidthIndex,
             canUndo: !strokes.isEmpty || currentStroke != nil,
-            hovered: hoveredAction
+            hovered: hoveredAction,
+            isDark: isDarkAppearance
         )
         BrushToolbar.draw(layout, state: state, in: ctx)
     }

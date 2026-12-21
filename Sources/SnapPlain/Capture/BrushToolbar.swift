@@ -28,6 +28,7 @@ enum BrushToolbar {
         let widthIndex: Int
         let canUndo: Bool
         let hovered: Action?
+        let isDark: Bool
     }
 
     private enum Metrics {
@@ -41,8 +42,50 @@ enum BrushToolbar {
         static let separatorWidth: CGFloat = 1
     }
 
-    static let accentColor = NSColor(srgbRed: 0.03, green: 0.76, blue: 0.38, alpha: 1.0) // 微信绿 #07C160
-    static let iconColor = NSColor(srgbRed: 0.20, green: 0.20, blue: 0.22, alpha: 1.0)
+    /// 与 App 图标同色系的蓝色主题（图标为天蓝 → 靛蓝渐变），按浅色 / 深色外观取不同明度。
+    struct Theme {
+        let accent: NSColor
+        let accentHover: NSColor
+        let activeSoftFill: NSColor
+        let panelFill: NSColor
+        let panelBorder: NSColor
+        let separator: NSColor
+        let icon: NSColor
+        let disabled: NSColor
+        let hoverFill: NSColor
+        let swatchBorder: NSColor
+        let shadow: NSColor
+
+        init(isDark: Bool) {
+            if isDark {
+                // 深色：面板用深蓝灰，强调色提亮成图标里的天蓝，保证图标与选中态清楚
+                accent = NSColor(srgbRed: 0.20, green: 0.47, blue: 0.92, alpha: 1.0)
+                accentHover = NSColor(srgbRed: 0.29, green: 0.58, blue: 1.00, alpha: 1.0)
+                activeSoftFill = NSColor(srgbRed: 0.29, green: 0.58, blue: 1.00, alpha: 0.24)
+                panelFill = NSColor(srgbRed: 0.13, green: 0.14, blue: 0.17, alpha: 0.97)
+                panelBorder = NSColor.white.withAlphaComponent(0.14)
+                separator = NSColor.white.withAlphaComponent(0.14)
+                icon = NSColor(srgbRed: 0.92, green: 0.93, blue: 0.95, alpha: 1.0)
+                disabled = NSColor.white.withAlphaComponent(0.26)
+                hoverFill = NSColor.white.withAlphaComponent(0.10)
+                swatchBorder = NSColor.white.withAlphaComponent(0.24)
+                shadow = NSColor.black.withAlphaComponent(0.55)
+            } else {
+                // 浅色：白色面板 + 图标主蓝
+                accent = NSColor(srgbRed: 0.18, green: 0.44, blue: 0.92, alpha: 1.0)
+                accentHover = NSColor(srgbRed: 0.12, green: 0.35, blue: 0.82, alpha: 1.0)
+                activeSoftFill = NSColor(srgbRed: 0.18, green: 0.44, blue: 0.92, alpha: 0.15)
+                panelFill = NSColor(srgbRed: 0.99, green: 0.99, blue: 0.99, alpha: 0.97)
+                panelBorder = NSColor.black.withAlphaComponent(0.12)
+                separator = NSColor.black.withAlphaComponent(0.12)
+                icon = NSColor(srgbRed: 0.20, green: 0.20, blue: 0.22, alpha: 1.0)
+                disabled = NSColor.black.withAlphaComponent(0.22)
+                hoverFill = NSColor.black.withAlphaComponent(0.06)
+                swatchBorder = NSColor.black.withAlphaComponent(0.16)
+                shadow = NSColor.black.withAlphaComponent(0.28)
+            }
+        }
+    }
 
     static func layout(forSelection sel: CGRect, bounds: CGRect) -> Layout? {
         guard bounds.width > 0 else { return nil }
@@ -116,28 +159,29 @@ enum BrushToolbar {
 
     static func draw(_ layout: Layout, state: State, in ctx: CGContext) {
         let rect = layout.rect
+        let theme = Theme(isDark: state.isDark)
         let bgPath = CGPath(roundedRect: rect, cornerWidth: 10, cornerHeight: 10, transform: nil)
 
-        // 白色面板 + 轻阴影 + 细边
+        // 面板 + 轻阴影 + 细边（浅色白底 / 深色深蓝灰底）
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: 3), blur: 12, color: NSColor.black.withAlphaComponent(0.28).cgColor)
+        ctx.setShadow(offset: CGSize(width: 0, height: 3), blur: 12, color: theme.shadow.cgColor)
         ctx.addPath(bgPath)
-        ctx.setFillColor(NSColor(srgbRed: 0.99, green: 0.99, blue: 0.99, alpha: 0.97).cgColor)
+        ctx.setFillColor(theme.panelFill.cgColor)
         ctx.fillPath()
         ctx.restoreGState()
 
         ctx.addPath(bgPath)
-        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.12).cgColor)
+        ctx.setStrokeColor(theme.panelBorder.cgColor)
         ctx.setLineWidth(1)
         ctx.strokePath()
 
         for separator in layout.separators {
-            ctx.setFillColor(NSColor.black.withAlphaComponent(0.12).cgColor)
+            ctx.setFillColor(theme.separator.cgColor)
             ctx.fill(separator)
         }
 
-        let disabledColor = NSColor.black.withAlphaComponent(0.22)
-        let hoverFill = NSColor.black.withAlphaComponent(0.06)
+        let disabledColor = theme.disabled
+        let hoverFill = theme.hoverFill
 
         for item in layout.items {
             switch item.action {
@@ -149,7 +193,7 @@ enum BrushToolbar {
                     transform: nil
                 )
                 ctx.addPath(bg)
-                ctx.setFillColor(accentColor.cgColor)
+                ctx.setFillColor(theme.accent.cgColor)
                 ctx.fillPath()
                 drawSymbol(
                     named: "paintbrush.pointed.fill",
@@ -170,12 +214,12 @@ enum BrushToolbar {
                 )
                 ctx.setFillColor(BrushPalette.colors[index].cgColor)
                 ctx.fillEllipse(in: circleRect)
-                ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.16).cgColor)
+                ctx.setStrokeColor(theme.swatchBorder.cgColor)
                 ctx.setLineWidth(0.75)
                 ctx.strokeEllipse(in: circleRect)
                 if index == state.colorIndex {
                     let ringRect = circleRect.insetBy(dx: -3, dy: -3)
-                    ctx.setStrokeColor(accentColor.cgColor)
+                    ctx.setStrokeColor(theme.accent.cgColor)
                     ctx.setLineWidth(2)
                     ctx.strokeEllipse(in: ringRect)
                 }
@@ -189,7 +233,7 @@ enum BrushToolbar {
                         transform: nil
                     )
                     ctx.addPath(bg)
-                    ctx.setFillColor(accentColor.withAlphaComponent(0.16).cgColor)
+                    ctx.setFillColor(theme.activeSoftFill.cgColor)
                     ctx.fillPath()
                 } else if state.hovered == item.action {
                     let bg = CGPath(
@@ -211,7 +255,7 @@ enum BrushToolbar {
                     width: diameter,
                     height: diameter
                 )
-                let dotColor = index == state.widthIndex ? accentColor : iconColor
+                let dotColor = index == state.widthIndex ? theme.accent : theme.icon
                 ctx.setFillColor(dotColor.cgColor)
                 ctx.fillEllipse(in: dotRect)
 
@@ -239,7 +283,7 @@ enum BrushToolbar {
                     in: item.rect.insetBy(dx: 8, dy: 8),
                     pointSize: 13,
                     weight: .medium,
-                    color: isDisabled ? disabledColor : iconColor
+                    color: isDisabled ? disabledColor : theme.icon
                 )
 
             case .done:
@@ -251,10 +295,7 @@ enum BrushToolbar {
                 )
                 ctx.addPath(bg)
                 let hovered = state.hovered == .done
-                let fill = hovered
-                    ? NSColor(srgbRed: 0.02, green: 0.68, blue: 0.34, alpha: 1.0)
-                    : accentColor
-                ctx.setFillColor(fill.cgColor)
+                ctx.setFillColor((hovered ? theme.accentHover : theme.accent).cgColor)
                 ctx.fillPath()
 
                 let title = L10n.t("完成", "Done")
