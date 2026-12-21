@@ -33,16 +33,17 @@ final class CaptureController {
 
     private func presentOverlay(with shots: [ScreenShot]) {
         NSApp.activate(ignoringOtherApps: true)
+        let mode = pendingMode
         let overlay = SelectionOverlay(
             shots: shots,
-            onSelect: { [weak self] shot, rect in
+            allowsAnnotation: mode == .screenshot,
+            onSelect: { [weak self] shot, rect, strokes in
                 self?.overlay = nil
                 self?.isBusy = false
-                let mode = self?.pendingMode ?? .screenshot
                 if mode == .ocr {
                     self?.finishOCR(shot: shot, rect: rect)
                 } else {
-                    self?.finish(shot: shot, rect: rect)
+                    self?.finish(shot: shot, rect: rect, strokes: strokes)
                 }
             },
             onCancel: { [weak self] in
@@ -53,18 +54,26 @@ final class CaptureController {
         self.overlay = overlay
     }
 
-    private func finish(shot: ScreenShot, rect: CGRect) {
+    private func finish(shot: ScreenShot, rect: CGRect, strokes: [AnnotationStroke]) {
         guard let cropped = Self.crop(shot: shot, rect: rect) else {
             Toast.show(L10n.t("选区太小，已取消", "Selection too small — cancelled"))
             return
         }
 
-        ClipboardWriter.copyImage(cropped)
+        // 有画笔笔迹就合成到裁剪图上；没有笔迹直接用原图
+        let finalImage = AnnotationRenderer.flatten(
+            cropped: cropped,
+            cropOrigin: rect.origin,
+            pixelScale: shot.pixelScale,
+            strokes: strokes
+        ) ?? cropped
+
+        ClipboardWriter.copyImage(finalImage)
 
         var saved = false
         if Preferences.shared.autoSaveScreenshots {
             do {
-                _ = try ImageFileSaver.save(cropped)
+                _ = try ImageFileSaver.save(finalImage)
                 saved = true
             } catch {
                 Toast.show(L10n.t("已复制，但存盘失败", "Copied, but saving failed"))
@@ -73,7 +82,7 @@ final class CaptureController {
         }
 
         let globalRect = globalRect(for: shot, rect: rect)
-        let sizeText = "\(cropped.width) × \(cropped.height)"
+        let sizeText = "\(finalImage.width) × \(finalImage.height)"
         Toast.show(saved ? L10n.t("已复制并保存 \(sizeText)", "Copied & saved \(sizeText)") : L10n.t("已复制 \(sizeText)", "Copied \(sizeText)"), near: globalRect)
     }
 

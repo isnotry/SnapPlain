@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import SnapPlainCore
 
 var failures = 0
@@ -50,6 +51,117 @@ expectEqual(TextSanitizer.sanitize("标题\u{00A0}\n\n\n  正文第一段   \n�
 
 // 缩进不被误删中间空格
 expectEqual(TextSanitizer.sanitize("  a  b  "), "a  b", "keep inner spaces")
+
+// MARK: - 画笔渲染
+
+func expectTrue(_ condition: Bool, _ label: String, file: StaticString = #file, line: UInt = #line) {
+    if condition {
+        passed += 1
+    } else {
+        failures += 1
+        print("FAIL [\(label)] \(file):\(line)")
+    }
+}
+
+func makeTestImage(width: Int, height: Int) -> CGImage {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return ctx.makeImage()!
+}
+
+func samplePixel(_ image: CGImage, x: Int, yFromTop: Int) -> (red: Int, green: Int, blue: Int, alpha: Int) {
+    let width = image.width
+    let height = image.height
+    var data = [UInt8](repeating: 0, count: width * height * 4)
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(
+        data: &data,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: width * 4,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let offset = (yFromTop * width + x) * 4
+    return (Int(data[offset]), Int(data[offset + 1]), Int(data[offset + 2]), Int(data[offset + 3]))
+}
+
+let emptyPath = AnnotationRenderer.path(for: [])
+expectTrue(emptyPath.isEmpty, "empty stroke path is empty")
+
+let singlePath = AnnotationRenderer.path(for: [CGPoint(x: 1, y: 1)])
+let singleBounds = singlePath.boundingBox
+expectTrue(!singlePath.isEmpty && singleBounds.width == 0 && singleBounds.height == 0, "single point path")
+
+let twoPointPath = AnnotationRenderer.path(for: [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 5)])
+let twoPointBounds = twoPointPath.boundingBox
+expectTrue(twoPointBounds.width == 10 && twoPointBounds.height == 5, "two point path bounds")
+
+let smoothPath = AnnotationRenderer.path(for: [
+    CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 10), CGPoint(x: 20, y: 0), CGPoint(x: 30, y: 10)
+])
+expectTrue(!smoothPath.isEmpty && smoothPath.boundingBox.width == 30, "smooth path spans points")
+
+// 裁剪图 20×20 像素；视图坐标 origin (10, 20)、倍率 2 → 对应视图 10×10 点。
+// 在视图 (12, 23) → (18, 23) 画一条 2pt 红横线：换算成像素是 x 4..16、距顶部 y 6。
+let baseImage = makeTestImage(width: 20, height: 20)
+let red = AnnotationColor(red: 1, green: 0, blue: 0)
+let stroke = AnnotationStroke(
+    points: [CGPoint(x: 12, y: 23), CGPoint(x: 18, y: 23)],
+    color: red,
+    lineWidth: 2
+)
+let flattened = AnnotationRenderer.flatten(
+    cropped: baseImage,
+    cropOrigin: CGPoint(x: 10, y: 20),
+    pixelScale: 2,
+    strokes: [stroke]
+)
+expectTrue(flattened != nil, "flatten returns image")
+if let flattened {
+    expectTrue(flattened.width == 20 && flattened.height == 20, "flatten preserves pixel size")
+    let onLine = samplePixel(flattened, x: 10, yFromTop: 6)
+    expectTrue(onLine.red > 200 && onLine.green < 60 && onLine.blue < 60, "stroke painted red at expected top-half position")
+    let below = samplePixel(flattened, x: 10, yFromTop: 15)
+    expectTrue(below.red < 30 && below.green < 30 && below.blue < 30, "stroke does not leak to bottom half")
+    let leftOfLine = samplePixel(flattened, x: 1, yFromTop: 6)
+    expectTrue(leftOfLine.red < 30, "stroke respects crop origin offset")
+}
+
+// 单击一个点 → 落一个圆点
+let dotStroke = AnnotationStroke(points: [CGPoint(x: 5, y: 5)], color: red, lineWidth: 4)
+if let dotted = AnnotationRenderer.flatten(
+    cropped: baseImage,
+    cropOrigin: .zero,
+    pixelScale: 1,
+    strokes: [dotStroke]
+) {
+    let center = samplePixel(dotted, x: 5, yFromTop: 5)
+    expectTrue(center.red > 200, "single-point stroke draws a dot")
+    let corner = samplePixel(dotted, x: 15, yFromTop: 15)
+    expectTrue(corner.red < 30, "dot stays local")
+}
+
+// 无笔画时直接返回原图
+let untouched = AnnotationRenderer.flatten(
+    cropped: baseImage,
+    cropOrigin: .zero,
+    pixelScale: 2,
+    strokes: []
+)
+expectTrue(untouched === baseImage, "empty strokes returns original image")
 
 print(failures == 0 ? "All \(passed) checks passed ✅" : "\(failures) failed, \(passed) passed ❌")
 exit(failures == 0 ? 0 : 1)

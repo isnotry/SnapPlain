@@ -8,7 +8,7 @@
 ![不联网](https://img.shields.io/badge/network-none-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-> 按 `⌥⇧S` 框选截图，松手即复制；按 `⌥⇧O` 框选识别图片里的文字；按 `⌥⇧V` 把剪贴板里的富文本剥成纯文本并直接粘贴到当前应用。一个菜单栏小工具，安装包 2 MB 出头。
+> 按 `⌥⇧S` 框选截图，可直接用画笔涂画标注后复制保存；按 `⌥⇧O` 框选识别图片里的文字；按 `⌥⇧V` 把剪贴板里的富文本剥成纯文本并直接粘贴到当前应用。一个菜单栏小工具，安装包 2 MB 出头。
 
 ![SnapPlain 图标](https://cdn.jsdelivr.net/gh/isnotry/SnapPlain@main/docs/icon.png)
 
@@ -18,7 +18,7 @@
 
 SnapPlain 是一个 macOS 菜单栏常驻小工具，只做三件高频小事：
 
-1. **框选截图** —— 全局快捷键呼出，屏幕冻结后拖一个框，松手就把这一块像素写进剪贴板（可选同时存盘）。
+1. **框选截图 + 画笔标注** —— 全局快捷键呼出，屏幕冻结后拖一个框，松手进入画笔标注模式：可在选区内自由涂画、切换颜色和粗细、撤销/清空，按 `Enter` 或点「完成」把（带标注的）截图写进剪贴板（可选同时存盘）。
 2. **文字识别** —— 按 `⌥⇧O` 框选屏幕上任意区域（图片、视频、扫描件、截图都行），用系统 Vision 框架本地识别中英文文字，直接复制到剪贴板。
 3. **粘贴为纯文本** —— 从网页、Word、微信里复制出来带样式、带零宽字符、带一堆空行的文字，按一下 `⌥⇧V`，洗成纯文本并直接贴进当前应用，不用再手动 `⌘V`。
 
@@ -29,7 +29,7 @@ SnapPlain 是一个 macOS 菜单栏常驻小工具，只做三件高频小事：
 - **全局热键** —— `⌥⇧S` 截图、`⌥⇧O` 文字识别、`⌥⇧V` 粘贴为纯文本，在哪个 App 里都能按，三个热键都能在设置里自定义
 - **设置窗口** —— 自定义快捷键、切换界面语言（跟随系统 / 简体中文 / English）、更改截图保存文件夹
 - **多屏 + Retina** —— 每块屏幕盖一层遮罩，按像素倍率精确裁剪，选区角标实时显示像素尺寸
-- **拖框即用** —— 松手立刻进剪贴板（PNG + TIFF），`Esc` 取消，不留痕
+- **拖框 + 画笔标注** —— 松手后在选区内直接拖动鼠标涂画；工具栏可选 6 种颜色、3 档粗细，支持撤销（`⌘Z` / `Delete`）、清空、取消；点「完成」或按 `Enter` / `⌘C` 把合成后的图写进剪贴板（PNG + TIFF），`Esc` 取消不留痕
 - **简易文字 OCR** —— `⌥⇧O` 框选后本地识别中英文，按行从上到下排序、自动清理后复制到剪贴板（不联网）
 - **一键粘贴为纯文本** —— 清洗剪贴板后自动模拟 `⌘V` 贴进当前光标处（需辅助功能权限）
 - **文本清洗** —— 统一换行、去零宽字符、不换行空格归普通空格、每行去首尾空白、连续空行合并
@@ -41,8 +41,9 @@ SnapPlain 是一个 macOS 菜单栏常驻小工具，只做三件高频小事：
 
 | 按键 | 效果 |
 |---|---|
-| `⌥⇧S`（全局） | 框选截图：拖出选区 → 松手复制到剪贴板 |
-| `Esc` | 取消当前截图 |
+| `⌥⇧S`（全局） | 框选截图：拖出选区 → 松手进入画笔标注 → `Enter` / 点「完成」复制到剪贴板 |
+| `⌘Z` / `Delete` | 标注时撤销上一笔 |
+| `Esc` | 取消当前截图或标注 |
 | `⌥⇧O`（全局） | 框选文字识别：拖出选区 → 本地 OCR → 识别结果复制到剪贴板（自己再 `⌘V`） |
 | `⌥⇧V`（全局） | 把剪贴板里的富文本剥成纯文本，并直接粘贴到当前应用（自己先 `⌘C` 复制好） |
 
@@ -78,7 +79,7 @@ SnapPlain 是一个 macOS 菜单栏常驻小工具，只做三件高频小事：
 
 ```bash
 swift build                       # 编译
-swift run SnapPlainCoreTests      # 跑文本清洗自检
+swift run SnapPlainCoreTests      # 跑文本清洗与画笔渲染自检
 ./scripts/build-app.sh            # 生成 dist/SnapPlain.app 与 zip 安装包
 open dist/SnapPlain.app           # 启动（菜单栏出现取景框图标）
 ```
@@ -102,12 +103,14 @@ open dist/SnapPlain.app           # 启动（菜单栏出现取景框图标）
 ```
 Sources/
 ├── SnapPlainCore/TextSanitizer.swift   纯函数文本清洗（可单测）
+├── SnapPlainCore/AnnotationRenderer.swift 画笔笔迹平滑与图像合成（可单测）
 └── SnapPlain/
     ├── main.swift / AppDelegate.swift  菜单栏 App 入口 + 热键注册
     ├── StatusBarController.swift       托盘菜单
     ├── Capture/ScreenCapturer.swift    ScreenCaptureKit 抓所有屏幕
-    ├── Capture/SelectionOverlay.swift  多屏遮罩 + 拖框选区 + 尺寸角标
-    ├── Capture/CaptureController.swift 裁剪 / 写剪贴板 / 存盘 / 提示条
+    ├── Capture/SelectionOverlay.swift  多屏遮罩 + 拖框选区 + 画笔工具栏
+    ├── Capture/Annotation.swift        画笔配色与粗细预设
+    ├── Capture/CaptureController.swift 裁剪 / 合成笔迹 / 写剪贴板 / 存盘 / 提示条
     ├── PlainText/ClipboardCleaner.swift 剪贴板富文本 → 纯文本
     ├── Settings/                       设置窗口 + 热键录制
     ├── OCR/TextRecognizer.swift        Vision 本地文字识别

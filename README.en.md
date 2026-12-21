@@ -8,7 +8,7 @@
 ![No network](https://img.shields.io/badge/network-none-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-> Press `⌥⇧S` to drag-select a screenshot region and copy it instantly. Press `⌥⇧O` to OCR text from any screen region. Press `⌥⇧V` to strip rich-text formatting from the clipboard and paste it directly. A tiny menu-bar utility, just over 2 MB.
+> Press `⌥⇧S` to drag-select a screenshot region, optionally sketch on it with the brush, then copy or save. Press `⌥⇧O` to OCR text from any screen region. Press `⌥⇧V` to strip rich-text formatting from the clipboard and paste it directly. A tiny menu-bar utility, just over 2 MB.
 
 ![SnapPlain icon](https://cdn.jsdelivr.net/gh/isnotry/SnapPlain@main/docs/icon.png)
 
@@ -18,7 +18,7 @@
 
 SnapPlain is a lightweight macOS menu-bar utility that does three everyday things:
 
-1. **Region screenshot** — hit the global hotkey, the screen freezes, drag a rectangle, release, and the pixels land in your clipboard (optionally saved to disk too).
+1. **Region screenshot + brush** — hit the global hotkey, the screen freezes, drag a rectangle, then annotate it with a freehand brush (colors, stroke widths, undo, clear). Press `Enter` or click Done to copy the (annotated) pixels to your clipboard (optionally saved to disk too).
 2. **Text OCR** — hit `⌥⇧O`, drag a region over any on-screen text (images, videos, scans, screenshots), and local Vision OCR extracts Chinese + English text into your clipboard.
 3. **Paste as plain text** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines, then pasted straight into the frontmost app — no extra `⌘V` needed.
 
@@ -29,7 +29,7 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 - **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧O` to OCR text, `⌥⇧V` to paste as plain text, from any app; all three are customizable
 - **Settings window** — customize hotkeys, switch UI language (Follow System / 简体中文 / English), change the screenshot folder
 - **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
-- **Release to copy** — PNG + TIFF go straight to the clipboard; `Esc` cancels cleanly
+- **Drag to capture + brush annotation** — after releasing the selection, draw directly inside it with the mouse; the toolbar offers 6 colors, 3 stroke widths, Undo (`⌘Z` / `Delete`), Clear and Cancel. Press `Enter` / `⌘C` or click Done to flatten the strokes into the image and copy PNG + TIFF; `Esc` cancels cleanly
 - **Simple OCR** — `⌥⇧O` region OCR with on-device Vision (Chinese + English), lines ordered top-to-bottom, cleaned and copied to clipboard
 - **One-key plain paste** — cleans the clipboard then simulates `⌘V` into the focused app (needs Accessibility permission)
 - **Text sanitizing** — unify line endings, strip zero-width chars, normalize non-breaking spaces, trim lines, collapse repeated blank lines
@@ -41,8 +41,9 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 
 | Keys | Action |
 |---|---|
-| `⌥⇧S` (global) | Drag-select a region → release to copy to clipboard |
-| `Esc` | Cancel the current capture |
+| `⌥⇧S` (global) | Drag-select a region → annotate with brush → `Enter` / Done copies to clipboard |
+| `⌘Z` / `Delete` | Undo the last brush stroke while annotating |
+| `Esc` | Cancel the current capture or annotation |
 | `⌥⇧O` (global) | OCR a selected region → recognized text copied to clipboard (paste with `⌘V`) |
 | `⌥⇧V` (global) | Strip rich-text formatting from clipboard text and paste it directly (copy with `⌘C` first) |
 
@@ -78,7 +79,7 @@ Requires macOS 14+ and Xcode Command Line Tools (Swift 6):
 
 ```bash
 swift build                       # compile
-swift run SnapPlainCoreTests      # run text sanitizer self-checks
+swift run SnapPlainCoreTests      # run text sanitizer and brush renderer self-checks
 ./scripts/build-app.sh            # build dist/SnapPlain.app and zip
 open dist/SnapPlain.app           # launch (viewfinder icon appears in menu bar)
 ```
@@ -100,12 +101,14 @@ No network, no uploads, no data collection. Preferences live in local `UserDefau
 ```
 Sources/
 ├── SnapPlainCore/TextSanitizer.swift   Pure text-cleaning functions (unit-testable)
+├── SnapPlainCore/AnnotationRenderer.swift Brush smoothing and image flattening (unit-testable)
 └── SnapPlain/
     ├── main.swift / AppDelegate.swift  Menu-bar app entry + hotkey registration
     ├── StatusBarController.swift       Status-bar menu
     ├── Capture/ScreenCapturer.swift    ScreenCaptureKit capture of all displays
-    ├── Capture/SelectionOverlay.swift  Multi-display overlay + drag selection + size badge
-    ├── Capture/CaptureController.swift Crop / clipboard / save / toast
+    ├── Capture/SelectionOverlay.swift  Multi-display overlay + drag selection + brush toolbar
+    ├── Capture/Annotation.swift        Brush palette and stroke-width presets
+    ├── Capture/CaptureController.swift Crop / flatten strokes / clipboard / save / toast
     ├── PlainText/ClipboardCleaner.swift Rich clipboard → plain text
     ├── Settings/                       Settings window + hotkey recorder
     ├── OCR/TextRecognizer.swift        On-device Vision OCR
