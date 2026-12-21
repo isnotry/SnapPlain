@@ -29,7 +29,7 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 - **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧O` to OCR text, `⌥⇧V` to paste as plain text, from any app; all three are customizable
 - **Settings window** — customize hotkeys, switch UI language (Follow System / 简体中文 / English), change the screenshot folder
 - **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
-- **Drag to capture + brush annotation** — after releasing the selection, draw directly inside it with the mouse; the toolbar offers 6 colors, 3 stroke widths, Undo (`⌘Z` / `Delete`), Clear and Cancel. Press `Enter` / `⌘C` or click Done to flatten the strokes into the image and copy PNG + TIFF; `Esc` cancels cleanly
+- **Drag to capture + brush annotation (WeChat-style icon panel)** — after releasing the selection, draw directly inside it with the mouse; a white rounded panel floats below the selection with brush, 6 colors, 3 stroke widths, Undo, Clear, Cancel and a green Done button — everything is clickable, no shortcuts to memorize. Optional keys: `Enter` / `⌘C` to finish, `⌘Z` / `Delete` to undo, `Esc` to cancel. Strokes are flattened into the image and copied as PNG + TIFF
 - **Simple OCR** — `⌥⇧O` region OCR with on-device Vision (Chinese + English), lines ordered top-to-bottom, cleaned and copied to clipboard
 - **One-key plain paste** — cleans the clipboard then simulates `⌘V` into the focused app (needs Accessibility permission)
 - **Text sanitizing** — unify line endings, strip zero-width chars, normalize non-breaking spaces, trim lines, collapse repeated blank lines
@@ -106,7 +106,8 @@ Sources/
     ├── main.swift / AppDelegate.swift  Menu-bar app entry + hotkey registration
     ├── StatusBarController.swift       Status-bar menu
     ├── Capture/ScreenCapturer.swift    ScreenCaptureKit capture of all displays
-    ├── Capture/SelectionOverlay.swift  Multi-display overlay + drag selection + brush toolbar
+    ├── Capture/SelectionOverlay.swift  Multi-display overlay + drag selection + brush state
+    ├── Capture/BrushToolbar.swift      WeChat-style white icon panel (layout + drawing)
     ├── Capture/Annotation.swift        Brush palette and stroke-width presets
     ├── Capture/CaptureController.swift Crop / flatten strokes / clipboard / save / toast
     ├── PlainText/ClipboardCleaner.swift Rich clipboard → plain text
