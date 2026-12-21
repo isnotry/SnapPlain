@@ -18,7 +18,7 @@
 
 SnapPlain is a lightweight macOS menu-bar utility that does three everyday things:
 
-1. **Region screenshot + brush** — hit the global hotkey, the screen freezes, drag a rectangle, then annotate it with a freehand brush (colors, stroke widths, undo, clear). Press `Enter` or click Done to copy the (annotated) pixels to your clipboard (optionally saved to disk too).
+1. **Region screenshot + brush** — hit the global hotkey, the screen freezes, drag a rectangle, then annotate it with a freehand brush (colors, stroke widths, undo, clear) or pick any on-screen color with the eyedropper (copies `#RRGGBB`). Press `Enter` or click Done to copy the (annotated) pixels to your clipboard (optionally saved to disk too).
 2. **Text OCR** — hit `⌥⇧O`, drag a region over any on-screen text (images, videos, scans, screenshots), and local Vision OCR extracts Chinese + English text into your clipboard.
 3. **Paste as plain text** — text copied from web pages, Word, or chat apps gets stripped of styling, zero-width characters, and messy blank lines, then pasted straight into the frontmost app — no extra `⌘V` needed.
 
@@ -29,7 +29,8 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 - **Global hotkeys** — `⌥⇧S` to capture, `⌥⇧O` to OCR text, `⌥⇧V` to paste as plain text, from any app; all three are customizable
 - **Settings window** — customize hotkeys, switch UI language (Follow System / 简体中文 / English), change the screenshot folder
 - **Multi-display & Retina** — one overlay per screen, pixel-accurate cropping, live pixel size label
-- **Drag to capture + brush annotation (WeChat-style icon panel)** — after releasing the selection, draw directly inside it with the mouse; a rounded icon panel floats below the selection (white in light mode, dark automatically in Dark Mode, with an accent blue matching the app icon) with brush, 6 colors, 3 stroke widths, Undo, Clear, Cancel and a blue Done button — everything is clickable, no shortcuts to memorize. Optional keys: `Enter` / `⌘C` to finish, `⌘Z` / `Delete` to undo, `Esc` to cancel. Strokes are flattened into the image and copied as PNG + TIFF
+- **Drag to capture + brush annotation (WeChat-style icon panel)** — after releasing the selection, draw directly inside it with the mouse; a rounded icon panel floats below the selection (white in light mode, dark automatically in Dark Mode, with an accent blue matching the app icon) with brush, eyedropper, 6 colors, 3 stroke widths, Undo, Clear, Cancel and a blue Done button — everything is clickable, no shortcuts to memorize. Optional keys: `Enter` / `⌘C` to finish, `⌘Z` / `Delete` to undo, `Esc` to cancel. Strokes are flattened into the image and copied as PNG + TIFF
+- **Color picker (eyedropper)** — click the dropper button right of the brush to enter picking mode: moving the cursor shows a circular pixel loupe, current color swatch, and hex value (e.g. `#FFFFFF`); click to copy the uppercase `#RRGGBB` value to the clipboard and return to the brush. Picks from the whole frozen screen, not just the selection, unaffected by the dim overlay
 - **Simple OCR** — `⌥⇧O` region OCR with on-device Vision (Chinese + English), lines ordered top-to-bottom, cleaned and copied to clipboard
 - **One-key plain paste** — cleans the clipboard then simulates `⌘V` into the focused app (needs Accessibility permission)
 - **Text sanitizing** — unify line endings, strip zero-width chars, normalize non-breaking spaces, trim lines, collapse repeated blank lines
@@ -41,7 +42,7 @@ Built with pure native Swift (ScreenCaptureKit + Vision + AppKit + Carbon hot ke
 
 | Keys | Action |
 |---|---|
-| `⌥⇧S` (global) | Drag-select a region → annotate with brush → `Enter` / Done copies to clipboard |
+| `⌥⇧S` (global) | Drag-select a region → annotate with brush, or pick a color with the eyedropper → `Enter` / Done copies to clipboard |
 | `⌘Z` / `Delete` | Undo the last brush stroke while annotating |
 | `Esc` | Cancel the current capture or annotation |
 | `⌥⇧O` (global) | OCR a selected region → recognized text copied to clipboard (paste with `⌘V`) |

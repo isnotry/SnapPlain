@@ -35,6 +35,17 @@ final class SelectionView: NSView {
     private var hoveredAction: ToolbarAction?
     private var didComplete = false
 
+    // 取色器状态
+    private struct PickFeedback {
+        let color: SampledColor
+        let hex: String
+        let anchor: CGPoint
+    }
+    private var isPicking = false
+    private var pickPoint: CGPoint?
+    private var pickFeedback: PickFeedback?
+    private var feedbackWorkItem: DispatchWorkItem?
+
     init(shot: ScreenShot, allowsAnnotation: Bool) {
         self.shot = shot
         self.allowsAnnotation = allowsAnnotation
@@ -49,7 +60,7 @@ final class SelectionView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        let cursor: NSCursor = phase == .selecting ? .crosshair : .arrow
+        let cursor: NSCursor = (phase == .selecting || (phase == .annotating && isPicking)) ? .crosshair : .arrow
         addCursorRect(bounds, cursor: cursor)
     }
 
@@ -76,18 +87,25 @@ final class SelectionView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        updateCursor(for: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        updateCursor(for: point)
+        updatePickPoint(at: point)
     }
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         updateCursor(for: point)
         updateHover(at: point)
+        updatePickPoint(at: point)
     }
 
     override func mouseExited(with event: NSEvent) {
         if hoveredAction != nil {
             hoveredAction = nil
+            needsDisplay = true
+        }
+        if pickPoint != nil {
+            pickPoint = nil
             needsDisplay = true
         }
         NSCursor.arrow.set()
@@ -100,11 +118,30 @@ final class SelectionView: NSView {
         case .annotating:
             if let layout = toolbarLayout(forSelection: selection), layout.rect.contains(point) {
                 NSCursor.arrow.set()
+            } else if isPicking {
+                NSCursor.crosshair.set()
             } else if selection?.contains(point) == true {
                 NSCursor.crosshair.set()
             } else {
                 NSCursor.arrow.set()
             }
+        }
+    }
+
+    /// 取色模式下记录光标位置（悬停在工具栏上时不显示取色放大镜）。
+    private func updatePickPoint(at point: CGPoint) {
+        guard phase == .annotating, isPicking else {
+            if pickPoint != nil {
+                pickPoint = nil
+                needsDisplay = true
+            }
+            return
+        }
+        let overToolbar = toolbarLayout(forSelection: selection)?.rect.contains(point) ?? false
+        let next: CGPoint? = (!overToolbar && bounds.contains(point)) ? point : nil
+        if next != pickPoint {
+            pickPoint = next
+            needsDisplay = true
         }
     }
 
@@ -141,6 +178,15 @@ final class SelectionView: NSView {
             if let layout = toolbarLayout(forSelection: selection),
                let item = layout.items.first(where: { $0.rect.contains(point) }) {
                 perform(item.action)
+                updateCursor(for: point)
+                updateHover(at: point)
+                return
+            }
+            // 取色模式：点哪里就取哪里的颜色（不限于选区），取完自动复制并回到画笔
+            if isPicking {
+                if bounds.contains(point) {
+                    pickColor(at: point)
+                }
                 return
             }
             guard let sel = selection, sel.contains(point) else { return }
@@ -168,6 +214,10 @@ final class SelectionView: NSView {
             needsDisplay = true
 
         case .annotating:
+            if isPicking {
+                updatePickPoint(at: point)
+                return
+            }
             guard let sel = selection, var stroke = currentStroke else { return }
             let clamped = clamp(point, to: sel)
             if let last = stroke.points.last {
@@ -204,6 +254,7 @@ final class SelectionView: NSView {
             }
 
         case .annotating:
+            if isPicking { return }
             guard var stroke = currentStroke, let sel = selection else { return }
             let clamped = clamp(point, to: sel)
             if stroke.points.last != clamped {
@@ -278,13 +329,17 @@ final class SelectionView: NSView {
         case .color(let index):
             guard BrushPalette.colors.indices.contains(index) else { return }
             selectedColorIndex = index
+            setPicking(false)
             needsDisplay = true
         case .lineWidth(let index):
             guard BrushPalette.lineWidths.indices.contains(index) else { return }
             selectedWidthIndex = index
+            setPicking(false)
             needsDisplay = true
         case .brush:
-            break
+            setPicking(false)
+        case .eyedropper:
+            setPicking(!isPicking)
         case .undo:
             undoLastStroke()
         case .clear:
@@ -296,6 +351,48 @@ final class SelectionView: NSView {
         case .done:
             finishAnnotation()
         }
+    }
+
+    private func setPicking(_ active: Bool) {
+        guard isPicking != active else { return }
+        isPicking = active
+        pickPoint = nil
+        if active {
+            pickFeedback = nil
+            feedbackWorkItem?.cancel()
+            feedbackWorkItem = nil
+        }
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+
+    /// 取光标处的颜色：复制十六进制色值到剪贴板，退出取色模式并短暂显示「已复制 #XXXXXX」。
+    private func pickColor(at point: CGPoint) {
+        guard let color = ColorSampler.sample(shot.image, viewPoint: point, pixelScale: shot.pixelScale) else {
+            pickPoint = nil
+            needsDisplay = true
+            return
+        }
+        let hex = color.hexString
+        ClipboardWriter.copyText(hex)
+
+        isPicking = false
+        pickPoint = nil
+        currentStroke = nil
+        pickFeedback = PickFeedback(color: color, hex: hex, anchor: point)
+        scheduleFeedbackDismiss()
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+
+    private func scheduleFeedbackDismiss() {
+        feedbackWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.pickFeedback = nil
+            self?.needsDisplay = true
+        }
+        feedbackWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
     }
 
     private func undoLastStroke() {
@@ -337,7 +434,8 @@ final class SelectionView: NSView {
             widthIndex: selectedWidthIndex,
             canUndo: !strokes.isEmpty || currentStroke != nil,
             hovered: hoveredAction,
-            isDark: isDarkAppearance
+            isDark: isDarkAppearance,
+            isPicking: isPicking
         )
         BrushToolbar.draw(layout, state: state, in: ctx)
     }
@@ -419,9 +517,187 @@ final class SelectionView: NSView {
                 at: CGPoint(x: labelRect.minX + pad.width, y: labelRect.minY + pad.height),
                 withAttributes: attrs
             )
-        } else if let layout = toolbarLayout(forSelection: sel) {
-            drawToolbar(layout, in: ctx)
+        } else {
+            if isPicking, let point = pickPoint {
+                drawColorLoupe(at: point, in: ctx)
+            }
+            if let feedback = pickFeedback {
+                drawPickFeedback(feedback, in: ctx)
+            }
+            if let layout = toolbarLayout(forSelection: sel) {
+                drawToolbar(layout, in: ctx)
+            }
         }
+    }
+
+    // MARK: - 取色放大镜与提示
+
+    /// 取色光标旁的圆形放大镜（最近邻放大 11×11 像素）+ 色块与十六进制色值。
+    private func drawColorLoupe(at point: CGPoint, in ctx: CGContext) {
+        guard let color = ColorSampler.sample(shot.image, viewPoint: point, pixelScale: shot.pixelScale) else { return }
+        let theme = BrushToolbar.Theme(isDark: isDarkAppearance)
+        let scale = shot.pixelScale
+        let image = shot.image
+
+        // 光标所在像素块中心
+        let px = min(max(Int((point.x * scale).rounded(.down)), 0), image.width - 1)
+        let py = min(max(Int((point.y * scale).rounded(.down)), 0), image.height - 1)
+
+        let diameter: CGFloat = 84
+        let sampleCount = 11
+        let cell = diameter / CGFloat(sampleCount)
+        let margin: CGFloat = 8
+
+        // 放大镜默认在光标右下方，靠近屏幕边缘时翻到另一侧
+        let offset: CGFloat = 16
+        var loupeRect = CGRect(x: point.x + offset, y: point.y + offset, width: diameter, height: diameter)
+        if loupeRect.maxX > bounds.maxX - margin { loupeRect.origin.x = point.x - offset - diameter }
+        if loupeRect.maxY > bounds.maxY - margin { loupeRect.origin.y = point.y - offset - diameter }
+        loupeRect.origin.x = min(max(loupeRect.origin.x, margin), max(margin, bounds.maxX - diameter - margin))
+        loupeRect.origin.y = min(max(loupeRect.origin.y, margin), max(margin, bounds.maxY - diameter - margin))
+
+        // 圆形底 + 阴影
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: 2), blur: 10, color: NSColor.black.withAlphaComponent(0.4).cgColor)
+        ctx.setFillColor(theme.panelFill.cgColor)
+        ctx.fillEllipse(in: loupeRect)
+        ctx.restoreGState()
+
+        // 圆内放大画面
+        ctx.saveGState()
+        ctx.addEllipse(in: loupeRect)
+        ctx.clip()
+        let half = sampleCount / 2
+        let cropX = max(0, px - half)
+        let cropY = max(0, py - half)
+        let cropMaxX = min(image.width, px + half + 1)
+        let cropMaxY = min(image.height, py + half + 1)
+        if cropMaxX > cropX, cropMaxY > cropY,
+           let crop = image.cropping(to: CGRect(x: cropX, y: cropY, width: cropMaxX - cropX, height: cropMaxY - cropY)) {
+            // 翻转视图里画正立图像：局部坐标翻回 y 向上；最近邻放大保持像素块清晰
+            let originX = loupeRect.minX + CGFloat(cropX - (px - half)) * cell
+            let originY = loupeRect.minY + CGFloat(cropY - (py - half)) * cell
+            let drawW = CGFloat(crop.width) * cell
+            let drawH = CGFloat(crop.height) * cell
+            ctx.interpolationQuality = .none
+            ctx.translateBy(x: originX, y: originY + drawH)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: drawW, height: drawH))
+        }
+        ctx.restoreGState()
+
+        // 中心像素框（黑白双层描边，深浅背景都看得清）
+        let centerCell = CGRect(
+            x: loupeRect.midX - cell / 2,
+            y: loupeRect.midY - cell / 2,
+            width: cell,
+            height: cell
+        )
+        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.65).cgColor)
+        ctx.setLineWidth(2)
+        ctx.stroke(centerCell.insetBy(dx: 0.5, dy: 0.5))
+        ctx.setStrokeColor(NSColor.white.cgColor)
+        ctx.setLineWidth(1)
+        ctx.stroke(centerCell.insetBy(dx: 0.5, dy: 0.5))
+
+        // 圆环描边
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.92).cgColor)
+        ctx.setLineWidth(2)
+        ctx.strokeEllipse(in: loupeRect.insetBy(dx: 1, dy: 1))
+        ctx.setStrokeColor(theme.panelBorder.cgColor)
+        ctx.setLineWidth(1)
+        ctx.strokeEllipse(in: loupeRect.insetBy(dx: 0.5, dy: 0.5))
+
+        // 色块 + 色值标签条，贴在放大镜下方（放不下翻到上方）
+        let chipWidth = badgeWidth(for: color.hexString, fontSize: 13)
+        let chipHeight = badgeHeight
+        var badgeRect = CGRect(
+            x: loupeRect.midX - chipWidth / 2,
+            y: loupeRect.maxY + 8,
+            width: chipWidth,
+            height: chipHeight
+        )
+        if badgeRect.maxY > bounds.maxY - margin {
+            badgeRect.origin.y = loupeRect.minY - 8 - chipHeight
+        }
+        badgeRect.origin.x = min(max(badgeRect.origin.x, margin), max(margin, bounds.maxX - chipWidth - margin))
+        badgeRect.origin.y = min(max(badgeRect.origin.y, margin), max(margin, bounds.maxY - chipHeight - margin))
+        drawColorBadge(color: color, text: color.hexString, in: badgeRect, theme: theme, ctx: ctx)
+    }
+
+    /// 取色完成后的短暂提示：「已复制 #FFFFFF」。
+    private func drawPickFeedback(_ feedback: PickFeedback, in ctx: CGContext) {
+        let theme = BrushToolbar.Theme(isDark: isDarkAppearance)
+        let text = L10n.t("已复制 \(feedback.hex)", "Copied \(feedback.hex)")
+        let width = badgeWidth(for: text, fontSize: 13)
+        let height = badgeHeight
+        let margin: CGFloat = 8
+
+        var origin = CGPoint(x: feedback.anchor.x + 16, y: feedback.anchor.y + 16)
+        if origin.x + width > bounds.maxX - margin { origin.x = feedback.anchor.x - 16 - width }
+        if origin.y + height > bounds.maxY - margin { origin.y = feedback.anchor.y - 16 - height }
+        origin.x = min(max(origin.x, margin), max(margin, bounds.maxX - width - margin))
+        origin.y = min(max(origin.y, margin), max(margin, bounds.maxY - height - margin))
+
+        let badgeRect = CGRect(origin: origin, size: CGSize(width: width, height: height))
+        drawColorBadge(color: feedback.color, text: text, in: badgeRect, theme: theme, ctx: ctx)
+    }
+
+    private var badgeHeight: CGFloat { 34 }
+
+    private func badgeWidth(for text: String, fontSize: CGFloat) -> CGFloat {
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold)
+        let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        return ceil(10 * 2 + 20 + 8 + textWidth)
+    }
+
+    private func drawColorBadge(color: SampledColor, text: String, in rect: CGRect, theme: BrushToolbar.Theme, ctx: CGContext) {
+        let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.icon]
+
+        // 圆角底 + 阴影 + 细边
+        let path = CGPath(roundedRect: rect, cornerWidth: rect.height / 2, cornerHeight: rect.height / 2, transform: nil)
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: 2), blur: 8, color: NSColor.black.withAlphaComponent(0.3).cgColor)
+        ctx.addPath(path)
+        ctx.setFillColor(theme.panelFill.cgColor)
+        ctx.fillPath()
+        ctx.restoreGState()
+        ctx.addPath(path)
+        ctx.setStrokeColor(theme.panelBorder.cgColor)
+        ctx.setLineWidth(1)
+        ctx.strokePath()
+
+        // 色块
+        let swatchSize: CGFloat = 20
+        let swatchRect = CGRect(
+            x: rect.minX + 10,
+            y: rect.midY - swatchSize / 2,
+            width: swatchSize,
+            height: swatchSize
+        )
+        let swatchPath = CGPath(roundedRect: swatchRect, cornerWidth: 5, cornerHeight: 5, transform: nil)
+        ctx.addPath(swatchPath)
+        ctx.setFillColor(
+            CGColor(
+                srgbRed: CGFloat(color.red) / 255,
+                green: CGFloat(color.green) / 255,
+                blue: CGFloat(color.blue) / 255,
+                alpha: 1
+            )
+        )
+        ctx.fillPath()
+        ctx.addPath(swatchPath)
+        ctx.setStrokeColor(theme.swatchBorder.cgColor)
+        ctx.setLineWidth(1)
+        ctx.strokePath()
+
+        // 文本
+        let textSize = (text as NSString).size(withAttributes: attrs)
+        (text as NSString).draw(
+            at: CGPoint(x: swatchRect.maxX + 8, y: rect.midY - textSize.height / 2),
+            withAttributes: attrs
+        )
     }
 }
 

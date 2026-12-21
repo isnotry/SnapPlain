@@ -143,6 +143,12 @@ final class CaptureController {
 // MARK: - 剪贴板图片写入
 
 enum ClipboardWriter {
+    static func copyText(_ text: String) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+    }
+
     static func copyImage(_ image: CGImage) {
         let rep = NSBitmapImageRep(cgImage: image)
         let pb = NSPasteboard.general

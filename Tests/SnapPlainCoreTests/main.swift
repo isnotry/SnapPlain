@@ -163,5 +163,74 @@ let untouched = AnnotationRenderer.flatten(
 )
 expectTrue(untouched === baseImage, "empty strokes returns original image")
 
+// MARK: - 取色器
+
+expectEqual(SampledColor(red: 255, green: 255, blue: 255).hexString, "#FFFFFF", "hex white")
+expectEqual(SampledColor(red: 46, green: 112, blue: 235).hexString, "#2E70EB", "hex blue")
+expectEqual(SampledColor(red: 0, green: 0, blue: 0).hexString, "#000000", "hex black")
+
+// 2×2 四色图：左上红、右上绿、左下蓝、右下白（CGContext 原点在左下，y=1 是顶行）
+func makeColorTestImage() -> CGImage {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(
+        data: nil,
+        width: 2,
+        height: 2,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 1, width: 1, height: 1))
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
+    ctx.fill(CGRect(x: 1, y: 1, width: 1, height: 1))
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+    ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
+    return ctx.makeImage()!
+}
+
+let colorImage = makeColorTestImage()
+expectEqual(ColorSampler.sample(colorImage, pixelX: 0, pixelY: 0)?.hexString ?? "nil", "#FF0000", "sample top-left red")
+expectEqual(ColorSampler.sample(colorImage, pixelX: 1, pixelY: 0)?.hexString ?? "nil", "#00FF00", "sample top-right green")
+expectEqual(ColorSampler.sample(colorImage, pixelX: 0, pixelY: 1)?.hexString ?? "nil", "#0000FF", "sample bottom-left blue")
+expectEqual(ColorSampler.sample(colorImage, pixelX: 1, pixelY: 1)?.hexString ?? "nil", "#FFFFFF", "sample bottom-right white")
+expectEqual(ColorSampler.sample(colorImage, pixelX: -5, pixelY: 99)?.hexString ?? "nil", "#0000FF", "out-of-bounds clamps to edge")
+
+// 视图坐标（点）→ 像素：倍率 2 时 (0.5, 0.5) 落在像素 (1, 1)
+expectEqual(
+    ColorSampler.sample(colorImage, viewPoint: CGPoint(x: 0.5, y: 0.5), pixelScale: 2)?.hexString ?? "nil",
+    "#FFFFFF",
+    "view point maps with pixel scale"
+)
+expectEqual(
+    ColorSampler.sample(colorImage, viewPoint: CGPoint(x: 0.1, y: 0.1), pixelScale: 2)?.hexString ?? "nil",
+    "#FF0000",
+    "view point top-left maps to red"
+)
+expectTrue(ColorSampler.sample(colorImage, viewPoint: .zero, pixelScale: 0) == nil, "zero scale returns nil")
+
+// 半透明像素合成到白底：50% 黑 + 白底 = #808080 左右
+func makeHalfBlackImage() -> CGImage {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(
+        data: nil,
+        width: 1,
+        height: 1,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.clear(CGRect(x: 0, y: 0, width: 1, height: 1))
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5))
+    ctx.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+    return ctx.makeImage()!
+}
+let halfBlack = ColorSampler.sample(makeHalfBlackImage(), pixelX: 0, pixelY: 0)
+expectTrue(halfBlack.map { $0.red >= 125 && $0.red <= 130 && $0.red == $0.green && $0.green == $0.blue } ?? false, "semi-transparent composites over white")
+
 print(failures == 0 ? "All \(passed) checks passed ✅" : "\(failures) failed, \(passed) passed ❌")
 exit(failures == 0 ? 0 : 1)

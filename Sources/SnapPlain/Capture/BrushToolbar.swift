@@ -4,6 +4,7 @@ import AppKit
 enum BrushToolbar {
     enum Action: Equatable {
         case brush
+        case eyedropper
         case color(Int)
         case lineWidth(Int)
         case undo
@@ -29,6 +30,8 @@ enum BrushToolbar {
         let canUndo: Bool
         let hovered: Action?
         let isDark: Bool
+        /// true 表示当前处于取色器模式（画笔与取色器互斥高亮）
+        let isPicking: Bool
     }
 
     private enum Metrics {
@@ -114,6 +117,7 @@ enum BrushToolbar {
         }
 
         appendItem(.brush, width: Metrics.iconButton)
+        appendItem(.eyedropper, width: Metrics.iconButton)
         appendSeparator()
 
         for index in BrushPalette.colors.indices {
@@ -185,22 +189,30 @@ enum BrushToolbar {
 
         for item in layout.items {
             switch item.action {
-            case .brush:
+            case .brush, .eyedropper:
+                let isEyedropper = item.action == .eyedropper
+                let isActive = isEyedropper ? state.isPicking : !state.isPicking
                 let bg = CGPath(
                     roundedRect: item.rect.insetBy(dx: 1, dy: 1),
                     cornerWidth: 7,
                     cornerHeight: 7,
                     transform: nil
                 )
-                ctx.addPath(bg)
-                ctx.setFillColor(theme.accent.cgColor)
-                ctx.fillPath()
+                if isActive {
+                    ctx.addPath(bg)
+                    ctx.setFillColor(theme.accent.cgColor)
+                    ctx.fillPath()
+                } else if state.hovered == item.action {
+                    ctx.addPath(bg)
+                    ctx.setFillColor(hoverFill.cgColor)
+                    ctx.fillPath()
+                }
                 drawSymbol(
-                    named: "paintbrush.pointed.fill",
+                    named: isEyedropper ? "eyedropper" : "paintbrush.pointed.fill",
                     in: item.rect.insetBy(dx: 8, dy: 7),
                     pointSize: 14,
                     weight: .semibold,
-                    color: .white
+                    color: isActive ? .white : theme.icon
                 )
 
             case .color(let index):
